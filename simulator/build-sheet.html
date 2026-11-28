@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code and build sheet | Smart NOA Simulator</title>
+  <link rel="stylesheet" href="css/simulator.css">
+</head>
+<body>
+  <header class="site-top">
+    <nav class="site-top__inner" aria-label="Documentation">
+      <a href="./">Back to Smart NOA Simulator</a>
+      <a href="sources.html">Clinical sources</a>
+      <a href="clinical-tables.html">Dosing and clinical tables</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Code and build sheet</h1>
+    <p>Smart NOA runs fictional adult cases in the browser. This sheet explains how each stage works and where to inspect it.</p>
+    <section class="card">
+      <h2>From setup to debrief</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Simulator architecture">
+        <table class="table" aria-label="Simulator architecture">
+          <thead><tr><th scope="col">Stage</th><th scope="col">Code</th><th scope="col">What it does and why</th></tr></thead>
+          <tbody>
+            <tr><td>Patient and assessment</td><td><a href="ui/patient-form.js">ui/patient-form.js</a><br><a href="engine/patient.js">engine/patient.js</a></td><td>Checks fictional adult inputs and derives flags, risk scores, and weight scalars. The same patient calculation feeds both planning and running.</td></tr>
+            <tr><td>Drug and evidence library</td><td><a href="data/drugs.js">data/drugs.js</a><br><a href="engine/dosing.js">engine/dosing.js</a></td><td>Stores regimen values, units, weight bases, timing, adjustments, and source IDs. One recommendation path computes patient-specific examples while retaining the evidence trail.</td></tr>
+            <tr><td>Plan review</td><td><a href="ui/plan-model.js">ui/plan-model.js</a><br><a href="engine/timing.js">engine/timing.js</a></td><td>Checks dose values and timing before the run, labels warnings, and identifies blocking issues. The engine checks administration again as conditions change.</td></tr>
+            <tr><td>Simulation and monitors</td><td><a href="engine/sim.js">engine/sim.js</a><br><a href="engine/pk.js">engine/pk.js</a><br><a href="engine/pd.js">engine/pd.js</a></td><td>Advances simulated time, applies accepted actions, and updates illustrative drug effects and vital signs. A seed makes a run reproducible when inputs and actions match.</td></tr>
+            <tr><td>Safety controls</td><td><a href="engine/interlocks.js">engine/interlocks.js</a><br><a href="engine/alarms.js">engine/alarms.js</a><br><a href="engine/teaching-ceilings.js">engine/teaching-ceilings.js</a></td><td>Applies rate ceilings, sensor fail-safes, and holds, and records alarms. Explicit, logged teaching overrides are available for certain manual actions. Guided modes do not choose them.</td></tr>
+            <tr><td>Guided and automatic runs</td><td><a href="engine/autorun.js">engine/autorun.js</a><br><a href="engine/case-actions.js">engine/case-actions.js</a></td><td>Walks learners through the same phase and airway actions as manual mode. Safety and checklist gates determine when the case waits for a learner decision.</td></tr>
+            <tr><td>Palliative and end-of-life cases</td><td><a href="data/palliative.js">data/palliative.js</a><br><a href="engine/palliative.js">engine/palliative.js</a></td><td>Models symptoms, approved regimens, and reviews. The sedation pathway checks documentation and timing for starts and increases, with approved stops and reductions still available.</td></tr>
+            <tr><td>Case files and debriefs</td><td><a href="ui/case-files.js">ui/case-files.js</a><br><a href="ui/debrief.js">ui/debrief.js</a><br><a href="ui/debrief-pdf.js">ui/debrief-pdf.js</a></td><td>Parses versioned local case files, opens imports for fresh review, and exports session data or a readable PDF for teaching. Files and fictional patient data stay in the browser.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Run, test, and publish</h2>
+      <ol>
+        <li>From the repository root, run <code>python -m http.server 8000 --directory simulator</code> and open the local server. The simulator uses static HTML, CSS, and JavaScript modules.</li>
+        <li>In <code>simulator/</code>, run <code>npm ci</code>, <code>npm test</code>, and <code>npm run lint</code>. For browser smoke tests, install Playwright and Chromium using the repository instructions, then run <code>npm run test:ui</code>.</li>
+        <li>For portfolio publication, the site builder uses pinned source snapshots and a file-integrity manifest. Deploy the generated static folder with <code>_headers</code>, then verify the public revision, runtime files, and security headers.</li>
+      </ol>
+      <p>See the <a href="README.md">simulator README</a>, <a href="SPEC.md">behavior specification</a>, and <a href="MODEL_CARD.md">model card</a> for configuration, assumptions, and limits. The <a href="https://github.com/collingeorge/Smart-NOA-Controller">GitHub repository</a> provides source history and review records.</p>
+    </section>
+  </main>
+</body>
+</html>
