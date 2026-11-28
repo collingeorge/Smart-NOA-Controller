@@ -1,4 +1,4 @@
-name: Verify clinical sources page
+name: Verify clinical tables and build sheet
 on:
   pull_request:
     paths:
@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b15255c91fe4b6280778f9ddace00ba0285fd700
+          ref: 11c9300f0d2c9db0d88364a27429a77e082aa047
           persist-credentials: false
       - run: npm install --no-save --ignore-scripts playwright@1.57.0
       - run: npx playwright install chromium
@@ -35,6 +35,17 @@ jobs:
               assert.ok(await page.locator('#src-S101').isVisible());
               assert.ok(await page.locator('#src-S1').isHidden());
               assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+              await page.getByRole('link',{name:'Dosing and clinical tables'}).click();
+              await page.getByRole('table',{name:'Perioperative dosing and timing'}).waitFor();
+              assert.equal(await page.locator('#clinical-tables tbody tr').count(),426);
+              await page.getByRole('searchbox',{name:'Filter all clinical tables'}).fill('propofol');
+              assert.ok(await page.locator('#clinical-tables tbody tr:visible').count() > 0);
+              assert.ok(await page.locator('#clinical-tables tbody tr[hidden]').count() > 0);
+              assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+              await page.getByRole('link',{name:'Code and build sheet'}).click();
+              await page.getByRole('heading',{name:'Code and build sheet'}).waitFor();
+              assert.ok(await page.getByRole('link',{name:'engine/interlocks.js',exact:true}).isVisible());
+              console.log('426 clinical rows, filter, mobile layout and build-sheet navigation passed');
               await page.getByRole('link',{name:'Back to Smart NOA Simulator'}).click();
               await page.getByRole('button',{name:'Sources',exact:true}).click();
               assert.ok(await page.getByRole('link',{name:'Open the clinical sources page'}).isVisible());
