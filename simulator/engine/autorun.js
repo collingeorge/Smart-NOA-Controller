@@ -126,6 +126,8 @@ export function buildSequence(planMode, config = AUTORUN_CONFIG) {
       actions: [['mask_ventilate'], ['start_induction']], describe: `enabled after ${T('PREOXYGENATION_SEC') / 60} min of preoxygenation and at least ${PREMED_TO_INDUCTION_MIN_SEC / 60} min after the premedication ended (countdown shown); bag-mask ventilation, then induction plan steps run at their offsets` },
     { id: 'secure_airway', label: 'Secure airway', gate: true, gateLabel: 'Intubate (secure airway)', check: 'intubating', timeoutSec: v('INTUBATION_TIMEOUT_SEC'),
       actions: [['secure_airway']], describe: 'enabled when intubating conditions are met; tube + mechanical ventilation' },
+    { id: 'confirm_tube', label: 'Confirm tube placement', gate: true, gateLabel: 'Confirm simulated exhaled CO₂', check: 'tubeConfirmation',
+      actions: [['confirm_tube']], describe: 'wait for sustained simulated exhaled CO₂ before confirming placement' },
     { id: 'start_maintenance', label: 'Start maintenance', gate: true, gateLabel: 'Enter maintenance mode', fullWaitSec: v('MAINTENANCE_AFTER_AIRWAY_SEC'),
       actions: [['start_maintenance']], describe: 'maintenance plan steps run at their offsets' },
     { id: 'start_surgery', label: 'Start surgery', gate: true, gateLabel: 'Start surgery (incision)', check: 'preIncision', timeoutSec: v('SURGERY_START_TIMEOUT_SEC'),
@@ -230,6 +232,9 @@ class AutoRunner {
         if (!(V.tofCount <= tMax)) unmet.push(`TOF count ${V.tofCount} (needs ≤ ${tMax})`);
         break;
       }
+      case 'tubeConfirmation':
+        if (sim.state.airway.co2Breaths < 7) unmet.push('Waiting for exhaled CO₂ over seven modeled breaths');
+        break;
       case 'preIncision': case 'preProcedure': {
         let sed = null;
         if (step.check === 'preProcedure') {
@@ -240,6 +245,7 @@ class AutoRunner {
           const below = !(SEDATION_RANK[V.sedationLevel] >= SEDATION_RANK[tgt]);
           const ack = per.sedationAck || null;
           if (below && !ack) u.push(`Sedation below the planned target (${V.sedationLevel} vs ${tgt}; ASA continuum, illustrative mapping)`);
+          if (SEDATION_RANK[V.sedationLevel] > SEDATION_RANK[tgt]) u.push(`Sedation deeper than planned (${V.sedationLevel} vs ${tgt}); reassess breathing`);
           sed = { met: u.length === 0, below, planDone, level: V.sedationLevel, target: tgt,
             detail: u.length ? u.join('; ') : below ? `${V.sedationLevel} (target ${tgt}) — below the target, acknowledged by the clinician at ${fmtT(ack.tSec)}` : `${V.sedationLevel} (target ${tgt})` };
         }

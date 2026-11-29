@@ -9,6 +9,7 @@ import { evaluateContraindications, interpretCeilings, recommend, convertRateSaf
 import { createPkModel, isInhaled, isNitrous, referenceRegimen, ROUTE_KA_ILLUSTRATIVE, perfusionKaFactor } from './pk.js';
 import { combineEffects, patientModifiers, tofFromTwitches, SEDATION_RANK, PROFILES, PATIENT_MODS } from './pd.js';
 import { Physiology } from './physiology.js';
+import { recordMonitorSample, summarizeMonitor } from './monitor-summary.js';
 import { buildParameterInventory } from './inventory.js';
 import { InterlockCore, CONTROLLED, PY_TO_SIM_ID, SIM_TO_PY_ID, PY_RATE_UNITS, NOA_CONFIG, aboveCeiling, LATCH_CODES } from './interlocks.js';
 
@@ -20,8 +21,8 @@ import { AlarmManager } from './alarms.js';
 import { convertAmount, rateToAmountPerMin, isFiniteNumber, roundSig } from './units.js';
 import { getScenario } from '../data/scenarios.js';
 import { createRng as createRngLocal } from './rng.js';
-import { repeatBolusHold, labelRepeatHold, TIMING_CONFIG, liveTimingChecks } from './timing.js';
-import { TEACHING_CEILINGS, TEACHING_GUARDS, teachingGuard } from './teaching-ceilings.js';
+import { repeatBolusHold, labelRepeatHold, TIMING_CONFIG, liveTimingChecks, preIncisionItems } from './timing.js';
+import { TEACHING_CEILINGS, TEACHING_GUARDS, teachingGuard, bolusTeachingLimit } from './teaching-ceilings.js';
 import { computeLockouts, MAINTENANCE_HYPNOTIC_CLASSES, maintenanceHypnoticGap } from './plan-safety.js';
 
 export const PHASES = ['premed', 'sedation', 'induction', 'maintenance', 'emergence'];
@@ -156,7 +157,7 @@ class Simulation {
     this.autoRun = null; // set by engine/autorun.js while/after an automatic or guided run
     this.rescueAdvisor = null; // set by engine/rescue.js createRescueAdvisor(); advisory only, never doses
     this.depthAdvisor = null; // set by engine/depth-advisory.js createDepthAdvisor(); text only, never doses, not an alarm
-    this.stats = { depthOutOfBandSec: 0, timeMapBelow65Sec: 0, minSpo2: Infinity, maxHr: -Infinity, minHr: Infinity, maxMap: -Infinity, minMap: Infinity, interlockEvents: [], timedCancellations: [], extubation: null };
+    this.stats = { depthOutOfBandSec: 0, timeMapBelow65Sec: 0, minSpo2: Infinity, maxHr: -Infinity, minHr: Infinity, maxMap: -Infinity, minMap: Infinity, interlockEvents: [], timedCancellations: [], extubation: null, monitor: {} };
     this.maskVentSec = 0;
     this.depots = [];
     this.fluid = { retainedMl: 0, pendingMl: 0, sepsisNoteLogged: false, cautionsLogged: new Set() };
@@ -199,7 +200,7 @@ class Simulation {
       vitals: { hr: b.hr, sbp: b.sbp, dbp: b.dbp, map: Math.round(p.map), spo2: b.spo2, rr: b.rr, etco2: 36, depthIndex: 97, sedationLevel: 'awake', tofCount: 4, tofRatio: 1 },
       sensors: { hr: 'ok', map: 'ok', spo2: 'ok' },
       drugs,
-      airway: { secured: false, ventilated: false, maskVentilation: false, fio2: 0.21, jawThrust: false },
+      airway: { secured: false, confirmed: false, co2Breaths: 0, ventilated: false, maskVentilation: false, fio2: 0.21, preoxygenationAt: null, jawThrust: false },
       fluids: { crystalloidMl: 0, infusingMl: 0, boluses: [], byType: Object.fromEntries(listFluids(this.lib).map((f) => [f.id, { bolusMl: 0, maintenanceMl: 0 }])), maintenance: { fluidId: null, rateMlH: 0, sinceSec: null } },
       prophylaxis: { indicated: this.plan.prophylaxisIndicated, doses: [], window: null, redose: { due: false, items: [] }, checklistAcknowledged: null },
       surgery: { stimulus: 'none' },
@@ -247,11 +248,11 @@ class Simulation {
     return this.recCache.get(k);
   }
 
-  _rangeCheck(drug, kind, value, unit) {
-    // In range if inside the sourced range of ANY regimen of that kind (bolus also checks loading ranges).
+  _rangeCheck(drug, kind, value, unit, regimenKey) {
+    // Explicit regimens use their own bounds. Unspecified commands compare compatible regimens.
     const ranges = [];
     for (const [key, reg] of Object.entries(drug.regimens || {})) {
-      if (!reg) continue;
+      if (!reg || (regimenKey && key !== regimenKey)) continue;
       const rec = this._rec(drug.id, key);
       if (kind === 'bolus') {
         for (const d of [reg.kind === 'bolus' ? rec.dose : null, rec.loading]) if (d && isFiniteNumber(d.range.min) && isFiniteNumber(d.range.max)) ranges.push({ key, min: d.range.min, max: d.range.max, unit: d.unit, v: value });
@@ -262,9 +263,12 @@ class Simulation {
     }
     if (!ranges.length) return null;
     if (ranges.some((r) => r.v >= r.min - 1e-9 && r.v <= r.max + 1e-9)) return null;
-    const r = ranges[0];
+    const upper = ranges.every((range) => range.v > range.max + 1e-9)
+      ? ranges.reduce((best, range) => range.max / range.v > best.max / best.v ? range : best)
+      : null;
+    const r = upper || ranges[0];
     const far = r.v > r.max * 1.5 || r.v < r.min * 0.5;
-    return { priority: far ? 'medium' : 'low', message: `${drug.name} ${roundSig(r.v)} ${r.unit} is outside the sourced ${r.key} range ${r.min}–${r.max} ${r.unit}` };
+    return { aboveMaximum: !!upper, priority: far ? 'medium' : 'low', message: `${drug.name} ${roundSig(r.v)} ${r.unit} is outside the ${r.key} simulator range ${r.min}–${r.max} ${r.unit}` };
   }
 
   _tof() { return { count: this.state.vitals.tofCount, ratio: this.state.vitals.tofRatio }; }
@@ -320,6 +324,10 @@ class Simulation {
   }
 
   // ------------------------------------------------------------------ administration
+  _criticalVentilationAlarm() {
+    return this.state.alarms.find((alarm) => alarm.active && ['spo2_low', 'apnea', 'sensor_fault_spo2'].includes(alarm.id));
+  }
+
   /** Gives/stops/sets a drug; then re-evaluates the depth-low advisor at once (no lag of one step). */
   administer(cmd, meta = {}) { const r = this._administerImpl(cmd, meta); this._refreshDepthAdvisor(); return r; }
   _administerImpl(cmd, meta = {}) {
@@ -334,12 +342,55 @@ class Simulation {
       return r;
     };
     if (!cmd || typeof cmd !== 'object') return res(false, true, ['Invalid command'], []);
-    if (getAntibiotic(this.lib, cmd.drugId)) return this._giveAntibiotic(cmd, meta);
+    if (getAntibiotic(this.lib, cmd.drugId)) {
+      if (cmd.kind !== 'antibiotic') return res(false, true, ['Select antibiotic prophylaxis for this medication.'], []);
+      if (cmd.route && String(cmd.route).toUpperCase() !== 'IV') return res(false, true, ['The simulator supports intravenous prophylaxis only.'], []);
+      return this._giveAntibiotic(cmd, meta);
+    }
     const drug = getDrug(this.lib, cmd.drugId);
     if (!drug) return res(false, true, [`Unknown drug '${cmd.drugId}'`], []);
     const ds = this.state.drugs[drug.id];
     const kind = cmd.kind;
     const warnings = [];
+    const noRegimen = noRegimenReason(drug, kind);
+    if (noRegimen) return res(false, true, [noRegimen], []);
+    const inh = isInhaled(drug);
+    if (['infusion', 'inhaled'].includes(kind) && inh !== (kind === 'inhaled')) {
+      return res(false, true, [`${drug.name} is ${inh ? 'an inhaled agent (use kind "inhaled", %)' : 'not an inhaled agent'}`], []);
+    }
+    const startsDrug = kind === 'bolus' || (['infusion', 'inhaled'].includes(kind) && cmd.rate > 0);
+    const propofolAlarm = drug.id === 'propofol' && ['induction', 'sedation'].includes(this.state.phase)
+      ? this._criticalVentilationAlarm() : null;
+    if (propofolAlarm && kind === 'bolus') {
+      return res(false, true, [`Propofol blocked: ${propofolAlarm.message}. Restore usable oxygen monitoring or reassess ventilation before giving another dose.`], []);
+    }
+    if (startsDrug && this.state.phase === 'premed' && (drug.cls === 'hypnotic' || drug.id === 'ketamine')) {
+      return res(false, true, ['This medication cannot start in the preoperative phase. Prepare the airway and start the planned induction or sedation phase first.'], []);
+    }
+    if (kind !== 'stop' && cmd.regimenKey && !Object.hasOwn(drug.regimens || {}, cmd.regimenKey)) {
+      return res(false, true, ['Unknown regimen for this medication. Select a supported regimen.'], []);
+    }
+    const selected = kind === 'stop' ? null : drug.regimens?.[cmd.regimenKey];
+    if (selected && selected.kind !== kind && !(kind === 'bolus' && selected.loading)) {
+      return res(false, true, ['The selected regimen does not support this administration method. Select a matching regimen.'], []);
+    }
+    if (kind === 'bolus' && drug.cls === 'nmb' && (this.state.phase === 'premed' || this.plan.mode === 'MAC')) {
+      return res(false, true, ['Neuromuscular blockade is unavailable before induction or in the sedation pathway.'], []);
+    }
+    if (this.state.phase === 'induction' && !this.state.airway.secured &&
+        ['propofol', 'etomidate', 'ketamine', 'fentanyl', 'rocuronium', 'succinylcholine'].includes(drug.id) &&
+        (kind === 'bolus' || (kind === 'infusion' && cmd.rate > 0)) &&
+        !this.state.airway.maskVentilation) {
+      return res(false, true, ['Induction dose blocked: enable simulated bag-mask ventilation before continuing.'], []);
+    }
+    if (kind === 'bolus' && this.state.phase === 'induction' && !this.state.airway.secured && ['rocuronium', 'succinylcholine'].includes(drug.id)) {
+      const alarm = this._criticalVentilationAlarm();
+      if (alarm) return res(false, true, [`Routine paralysis blocked: ${alarm.message}. Reassess oxygenation and ventilation.`], []);
+    }
+    if (kind === 'bolus' && (drug.id === 'rocuronium' || (drug.id === 'succinylcholine' && this.state.phase === 'induction')) &&
+        !(this.state.vitals.depthIndex <= TIMING_CONFIG.GA_DEPTH_BAND.value[1])) {
+      return res(false, true, ['Routine paralysis blocked: induce and verify adequate simulated hypnosis before giving a neuromuscular blocker.'], []);
+    }
     if (kind === 'stop') {
       this._setRate(drug, 0, ds.rateUnit);
       this._cancelTimed(drug.id, 'stopped by the clinician');
@@ -347,11 +398,6 @@ class Simulation {
       this._log('dose', `${drug.name} stopped${meta.source === 'plan' ? ' (plan)' : ''}`);
       return res(true, false, [], []);
     }
-    // A drug × kind with no sourced regimen is refused cleanly before any model call (05r: a bolus on an
-    // inhaled agent used to throw "model.model.bolus is not a function"). Kind mismatches with an inhaled
-    // agent keep their specific refusal below; unknown kinds are refused at the end.
-    const noRegimen = noRegimenReason(drug, kind);
-    if (noRegimen) return res(false, true, [noRegimen], []);
     if (this.state.interlocks.lockouts[drug.id]) return res(false, true, this.state.interlocks.lockouts[drug.id], []);
     if (kind === 'bolus' && this._isHeld(drug.id)) return res(false, true, [`${drug.name} is held by a latched interlock; use resume_hold first`], []);
     // Regimen-scoped locks (regimen.notFor, e.g. analgesic IV lidocaine under 40 kg). A command without a regimen key
@@ -417,29 +463,38 @@ class Simulation {
       const lrh = meta.source === 'plan' ? null : labelRepeatHold(this, drug.id, route);
       if (lrh) return res(false, true, [`Repeat bolus refused — ${lrh.reason} [${lrh.sources.join(', ')}]; ${lrh.remainingSec} s remaining`], warnings, { repeatRefused: { remainingSec: lrh.remainingSec, minSec: lrh.minSec, key: lrh.key } });
       // Simulator teaching ceiling (cumulative guard where no source states a maximum): needs a clinician confirmation.
-      const tg = TEACHING_GUARDS.find((g) => g.drugId === drug.id && g.routes.includes(route));
+      const tgFound = TEACHING_GUARDS.find((g) => g.drugId === drug.id && g.routes.includes(route));
+      const tgLimit = tgFound ? this._teachingLimit(tgFound) : null;
+      const tg = tgLimit === null ? null : tgFound;
+      const tgUnit = tg && tg.factor ? drug.amountUnit : tg && tg.unit;
       let tgUse = null;
       if (tg) {
         const after = this.teaching.given[tg.key] + amt;
-        if (after > tg.value + 1e-9) {
+        if (after > tgLimit + 1e-9) {
           tgUse = this._teachingConfirmation(tg.key);
-          if (!tgUse) { this.teaching.refusals[tg.key]++; return res(false, true, [`Above the simulator teaching ceiling (not a clinical limit): ${tg.label} ${roundSig(after)} ${tg.unit} > ${tg.value} ${tg.unit} — confirm with "Confirm dose above the simulator teaching ceiling" (action confirm_teaching_ceiling:${tg.key}) to give it`], warnings, { teachingCeiling: tg.key }); }
+          if (!tgUse) { this.teaching.refusals[tg.key]++; return res(false, true, [`Above the simulator teaching ceiling (not a clinical limit): ${tg.label} ${roundSig(after)} ${tgUnit} > ${roundSig(tgLimit)} ${tgUnit}${tg.factor ? ` (${tg.value} ${tg.unit} for this patient)` : ''} — confirm with "Confirm dose above the simulator teaching ceiling" (action confirm_teaching_ceiling:${tg.key}) to give it`], warnings, { teachingCeiling: tg.key }); }
         }
       }
       const rtw = this._runtimeWarnings(drug, { amount: amt });
       warnings.push(...rtw);
-      // State-gated repeat bolus (timing.js): a planned step never gets here while held; a manual dose is warned and recorded.
+      // Planned doses wait in the scheduler. Manual requests are refused for the same condition.
       const hold = meta.source === 'plan' ? null : repeatBolusHold(this, drug.id, route);
-      if (hold) { warnings.push(`Repeat-bolus condition not met: ${hold.reason} [${hold.sources.join(', ')}]`); this.timingHolds.push({ tSec: this.state.tSec, drugId: drug.id, manual: true, reason: hold.reason, sources: hold.sources }); }
+      if (hold) {
+        this.timingHolds.push({ tSec: this.state.tSec, drugId: drug.id, manual: true, reason: hold.reason, sources: hold.sources });
+        return res(false, true, [`Repeat bolus refused — ${hold.reason} [${hold.sources.join(', ')}]`], warnings);
+      }
       if (drug.id === 'sugammadex' && rtw.some((x) => /tier for the current block/.test(x))) this.alarmMgr.pulse(this.state.tSec, 'sugammadex_dose', 'medium', `Sugammadex dose below the label tier for the current block depth (see log)`);
-      const rc = this._rangeCheck(drug, 'bolus', amt, drug.amountUnit);
+      const rc = this._rangeCheck(drug, 'bolus', amt, drug.amountUnit, cmd.regimenKey);
+      if (rc?.aboveMaximum) return res(false, true, [rc.message], warnings);
       if (rc) { warnings.push(rc.message); this.alarmMgr.pulse(this.state.tSec, 'dose_range', rc.priority, rc.message); }
       const model = this._model(drug.id);
       const overSec = route === 'IV' && isFiniteNumber(cmd.overSec) && cmd.overSec >= 60 ? cmd.overSec : null;
       this.bolusGiven[drug.id] = (this.bolusGiven[drug.id] || 0) + amt;
-      if (tg) { this.teaching.given[tg.key] += amt; if (tgUse) { tgUse.used = { tSec: this.state.tSec, amount: amt, totalAfter: this.teaching.given[tg.key] }; warnings.push(`Given above the simulator teaching ceiling ${tg.value} ${tg.unit} (${tg.label}; total now ${roundSig(this.teaching.given[tg.key])} ${tg.unit}) after the clinician's confirmation`); } }
+      if (tg) { this.teaching.given[tg.key] += amt; if (tgUse) { tgUse.used = { tSec: this.state.tSec, amount: amt, totalAfter: this.teaching.given[tg.key] }; warnings.push(`Given above the simulator teaching ceiling ${roundSig(tgLimit)} ${tgUnit} (${tg.label}; total now ${roundSig(this.teaching.given[tg.key])} ${tgUnit}) after the clinician's confirmation`); } }
       if (route !== 'IV') { this.depots.push({ drugId: drug.id, remaining: amt, ka: ROUTE_KA_ILLUSTRATIVE[route] ?? ROUTE_KA_ILLUSTRATIVE.IM, route }); ds.cumulative += amt; }
-      else if (overSec) this.timed.push({ drugId: drug.id, perMin: amt / (overSec / 60), remaining: amt, total: amt, startedSec: this.state.tSec, teachingKey: tg ? tg.key : null, lidoLoad: !!lidoLoad });
+      else if (overSec) this.timed.push({ drugId: drug.id, perMin: amt / (overSec / 60), remaining: amt, total: amt, startedSec: this.state.tSec, teachingKey: tg ? tg.key : null, lidoLoad: !!lidoLoad,
+        planStepId: meta.planStepId || null,
+        plannedBeforeRecovery: meta.source === 'plan' && ['induction', 'sedation', 'maintenance'].includes(this.state.phase) });
       else { model.model.bolus(amt); ds.cumulative += amt; }
       if (lidoLoad) this.lido.loadCharged += amt;
       if (drug.id === 'rocuronium') this.lastRocBolus = { tSec: this.state.tSec, perKg: amt / this.patient.weightKg };
@@ -456,8 +511,6 @@ class Simulation {
       if (drug.id === 'lidocaine' && rate > 0 && this.isLidocaineLoading()) {
         return res(false, true, ['IV lidocaine maintenance must wait until the loading infusion finishes. If loading is stopped early, review the amount delivered before starting maintenance [S1].'], []);
       }
-      const inh = isInhaled(drug);
-      if (inh !== (kind === 'inhaled')) return res(false, true, [`${drug.name} is ${inh ? 'an inhaled agent (use kind "inhaled", %)' : 'not an inhaled agent'}`], []);
       if (inh) {
         warnings.push(...this._runtimeWarnings(drug, cmd));
         if (unit !== '%') return res(false, true, ['Inhaled agents are set in % (dial)'], []);
@@ -474,6 +527,10 @@ class Simulation {
         let perMin;
         try { perMin = rateToAmountPerMin(rate, unit, drug.amountUnit, this.rateWeight[drug.id]); } catch (e) { return res(false, true, [e.message], []); }
         if (!isFiniteNumber(perMin)) return res(false, true, [`Rate is not a usable number after unit conversion (${String(unit)})`], []);
+        if (propofolAlarm && rate > 0) {
+          const current = rateToAmountPerMin(ds.infusionRate, ds.rateUnit, drug.amountUnit, this.rateWeight[drug.id]);
+          if (perMin > current + 1e-9) return res(false, true, [`Propofol blocked: ${propofolAlarm.message}. Reassess ventilation before starting or increasing the infusion.`], []);
+        }
         for (const L of limits) {
           if (L.type !== 'rate') continue;
           const cap = convertRateSafe(L.value, L.rateUnit, unit, L.weightKg ?? this.rateWeight[drug.id]);
@@ -488,7 +545,8 @@ class Simulation {
           if (pyRate === null || aboveCeiling(pyRate, ceil)) return res(false, true, [`Rate above the Python simulation ceiling ${ceil} ${PY_RATE_UNITS[py]} (config.yaml simulation_rate_ceilings; applies in every mode)`], warnings);
         }
       }
-      const rc = this._rangeCheck(drug, kind, rate, unit);
+      const rc = this._rangeCheck(drug, kind, rate, unit, cmd.regimenKey);
+      if (rc?.aboveMaximum) return res(false, true, [rc.message], warnings);
       if (rc) { warnings.push(rc.message); this.alarmMgr.pulse(this.state.tSec, 'dose_range', rc.priority, rc.message); }
       this._setRate(drug, rate, unit);
       this._doseLog(drug, { kind, regimenKey: cmd.regimenKey || null, rate, rateUnit: unit }, meta);
@@ -527,10 +585,10 @@ class Simulation {
    * Cancel every pending timed IV dose of `drugId` (a hold, a lockout or a stop). The undelivered amount is
    * logged and recorded; nothing restarts on its own: a new dose needs a fresh, explicit action (audit 2026-11-26).
    */
-  _cancelTimed(drugId, reason) {
-    const gone = this.timed.filter((x) => x.drugId === drugId);
+  _cancelTimed(drugId, reason, matches = () => true) {
+    const gone = this.timed.filter((x) => x.drugId === drugId && matches(x));
     if (!gone.length) return 0;
-    this.timed = this.timed.filter((x) => x.drugId !== drugId);
+    this.timed = this.timed.filter((x) => !gone.includes(x));
     const drug = getDrug(this.lib, drugId);
     for (const x of gone) {
       const undelivered = x.remaining; const delivered = x.total - x.remaining;
@@ -539,6 +597,7 @@ class Simulation {
       this.bolusGiven[drugId] = Math.max(0, (this.bolusGiven[drugId] || 0) - undelivered);
       if (x.teachingKey) this.teaching.given[x.teachingKey] = Math.max(0, this.teaching.given[x.teachingKey] - undelivered);
       if (x.lidoLoad) this.lido.loadCharged = Math.max(0, this.lido.loadCharged - undelivered);
+      if (x.planStepId && this.executed.has(x.planStepId)) this.executed.get(x.planStepId).timedCancelled = true;
       const rec = { tSec: this.state.tSec, drugId, reason, total: x.total, delivered, undelivered, unit: drug.amountUnit };
       this.stats.timedCancellations.push(rec);
       this.doseLog.push({ tSec: this.state.tSec, drugId, phase: this.state.phase, source: 'engine', kind: 'timed_cancelled', reason, total: x.total, delivered, undelivered });
@@ -588,6 +647,8 @@ class Simulation {
     if (!isFiniteNumber(amt) || amt <= 0) return blocked(['Dose is not a usable number after unit conversion']);
     const warnings = [];
     const rec = this._rec(ab.id, 'prophylaxis');
+    if (!isFiniteNumber(rec.dose?.range?.max)) return blocked(['No simulator prophylaxis dose limit is available']);
+    if (amt > rec.dose.range.max + 1e-9) return blocked([`Dose exceeds the simulator prophylaxis maximum of ${rec.dose.range.max} ${ab.amountUnit} for this patient`]);
     if (rec.dose && isFiniteNumber(rec.dose.range.min) && isFiniteNumber(rec.dose.range.max) && (amt < rec.dose.range.min - 1e-9 || amt > rec.dose.range.max + 1e-9)) {
       const m = `${ab.name} ${roundSig(amt)} ${ab.amountUnit} differs from the guideline dose ${rec.dose.range.min === rec.dose.range.max ? rec.dose.range.min : `${rec.dose.range.min}–${rec.dose.range.max}`} ${ab.amountUnit} for this patient [${rec.sources.join(', ')}]`;
       warnings.push(m); this.alarmMgr.pulse(t, 'dose_range', 'low', m);
@@ -631,6 +692,27 @@ class Simulation {
   // ------------------------------------------------------------------ phases, actions, events
   setPhase(phase) {
     if (!PHASES.includes(phase)) return { ok: false, message: `Unknown phase '${phase}'` };
+    const S = this.state;
+    if (phase === 'premed' && S.phase !== 'premed') return { ok: false, message: 'Restart the case to return to the preoperative phase.' };
+    if (this.plan.mode === 'MAC' && ['induction', 'maintenance'].includes(phase)) return { ok: false, message: 'Use the sedation and recovery phases for a MAC plan.' };
+    if (this.plan.mode !== 'MAC' && phase === 'sedation') return { ok: false, message: 'Use induction and maintenance for a general anesthesia plan.' };
+    if (phase === 'emergence' && this.stim.surgeryStartAt !== null && this.stim.surgeryEndAt === null) {
+      return { ok: false, message: 'End the active procedure before starting emergence or recovery.' };
+    }
+    if (phase === 'emergence' && S.phase !== 'emergence') {
+      const planned = (dose) => dose.plannedBeforeRecovery;
+      for (const id of new Set(this.timed.filter(planned).map((dose) => dose.drugId))) {
+        this._cancelTimed(id, 'emergence or recovery began', planned);
+      }
+    }
+    if (this.plan.mode !== 'MAC') {
+      if (phase === 'induction' && (S.phase !== 'premed' || !S.airway.maskVentilation || this._criticalVentilationAlarm())) {
+        return { ok: false, message: 'Induction requires preoperative phase, bag-mask ventilation enabled, and no active critical oxygenation or ventilation alarm.' };
+      }
+      if (phase === 'maintenance' && (S.phase !== 'induction' || !S.airway.confirmed || !S.airway.ventilated)) {
+        return { ok: false, message: 'Before entering maintenance, confirm simulated tube placement and keep ventilation active.' };
+      }
+    }
     this.state.phase = phase;
     if (this.phaseStart[phase] === undefined) this.phaseStart[phase] = this.state.tSec;
     this._log('phase', `Phase: ${phase}`);
@@ -663,6 +745,8 @@ class Simulation {
       if (!isFiniteNumber(v) || v < 0.21 || v > 1) return no('FiO2 must be between 0.21 and 1');
       const n2o = this._n2oPct();
       if (v > 1 - n2o / 100 + 1e-9) return no(`FiO2 ${v} not possible with N2O ${n2o}% (O2 + N2O ≤ 1)`);
+      if (v < 1 || this.state.phase !== 'premed') a.preoxygenationAt = null;
+      else if (a.preoxygenationAt === null) a.preoxygenationAt = t;
       a.fio2 = v; return ok(`FiO2 set to ${v}`);
     }
     if (id === 'fluid_bolus' || id.startsWith('fluid_bolus:')) {
@@ -710,7 +794,9 @@ class Simulation {
       if (!g) return no(`Unknown teaching ceiling '${id.slice(25)}' (${TEACHING_GUARDS.map((x) => x.key).join(', ')})`);
       const c = { key: g.key, tSec: t, used: null };
       this.teaching.confirm[g.key] = c; this.teaching.confirmations.push(c);
-      return ok(`Clinician confirmed ONE dose above the simulator teaching ceiling for ${g.label} (${g.value} ${g.unit}; a teaching guard, not a clinical limit; valid ${TEACHING_CEILINGS.CONFIRMATION_VALID_SEC.value} s)`);
+      const gLim = g.factor ? this._teachingLimit(g) : null;
+      const gText = g.factor ? (gLim === null ? `${g.value} ${g.unit}` : `${roundSig(gLim)} ${getDrug(this.lib, g.drugId).amountUnit} = ${g.value} ${g.unit}`) : `${g.value} ${g.unit}`;
+      return ok(`Clinician confirmed ONE dose above the simulator teaching ceiling for ${g.label} (${gText}; a teaching guard, not a clinical limit; valid ${TEACHING_CEILINGS.CONFIRMATION_VALID_SEC.value} s)`);
     }
     if (id === 'acknowledge_checklist:antibiotic') {
       const c = this.prophylaxisChecklist();
@@ -726,6 +812,8 @@ class Simulation {
       return ok('Patient transferred from pre-op holding to the OR (monitors applied next)');
     }
     if (id === 'confirm_time_out') {
+      const expected = this.plan.mode === 'MAC' ? 'sedation' : 'maintenance';
+      if (this.state.phase !== expected || this.stim.surgeryStartAt !== null) return no('Confirm the time-out in the pre-procedure phase, before the procedure starts.');
       if (this.state.periop.timeOut) return no('Time out already confirmed');
       this.state.periop.timeOut = { tSec: t };
       return ok(`WHO Surgical Safety Checklist time out confirmed by the clinician (patient, site and procedure; antibiotic prophylaxis checked)${this.lib.SOURCE_IDS_ENGINE && this.lib.SOURCE_IDS_ENGINE.whoChecklist ? ` [${this.lib.SOURCE_IDS_ENGINE.whoChecklist}]` : ''}`);
@@ -794,19 +882,61 @@ class Simulation {
     switch (id) {
       case 'secure_airway': {
         if (a.secured) return no('Airway already secured');
-        a.secured = true; a.maskVentilation = false; a.jawThrust = false; this.stim.laryngoscopyAt = t; this.state.surgery.stimulus = 'laryngoscopy';
+        if (this.plan.mode === 'MAC' || this.state.phase !== 'induction' ||
+            !(this.state.vitals.depthIndex <= TIMING_CONFIG.GA_DEPTH_BAND.value[1]) ||
+            !(this.state.vitals.tofCount <= 1)) {
+          return no('Routine intubation requires induction, adequate simulated anesthetic depth, and TOF count 0–1. Bag-mask ventilation remains available.');
+        }
+        a.secured = true; a.ventilated = true; a.maskVentilation = false; a.jawThrust = false; this.stim.laryngoscopyAt = t; this.state.surgery.stimulus = 'laryngoscopy';
         const v = this.state.vitals; const notes = [];
         if (v.depthIndex > 70) notes.push('depth index > 70: light for laryngoscopy (illustrative)');
         if (v.tofCount > 0 && this.lastEffects && this.lastEffects.block < 0.9) notes.push('neuromuscular block incomplete');
-        return ok(`Airway secured (tracheal tube)${notes.length ? ' — ' + notes.join('; ') : ''}`);
+        return ok(`Tube placed; mechanical ventilation started. Placement confirmation pending.${notes.length ? ' — ' + notes.join('; ') : ''}`);
       }
-      case 'mask_ventilate': if (a.secured) return no('Airway is secured; use the ventilator'); a.maskVentilation = !a.maskVentilation; this.maskVentSec = 0; return ok(a.maskVentilation ? 'Bag-mask ventilation started' : 'Bag-mask ventilation stopped');
-      case 'stop_mask_ventilation': a.maskVentilation = false; return ok('Bag-mask ventilation stopped');
+      case 'confirm_tube':
+        if (a.confirmed) return no('Tube placement has already been confirmed.');
+        if (!a.secured || !a.ventilated || a.co2Breaths < 7) return no('Wait for exhaled CO₂ over seven modeled breaths before confirming tube placement.');
+        a.confirmed = true;
+        return ok('Tube placement confirmed using sustained simulated exhaled CO₂. Waveform and tube visualization are outside this model.');
+      case 'mask_ventilate':
+        if (a.secured) return no('Airway is secured; use the ventilator');
+        if (a.maskVentilation) return this._actionImpl('stop_mask_ventilation');
+        a.maskVentilation = true;
+        this.maskVentSec = 0;
+        return ok('Bag-mask ventilation started');
+      case 'stop_mask_ventilation': {
+        const breathing = this.extubationReadiness().criteria.find((criterion) => criterion.id === 'ventilation');
+        if (a.maskVentilation && (this.state.phase === 'induction' || !breathing.met || this._criticalVentilationAlarm())) {
+          return no('Keep bag-mask ventilation active during induction or while breathing is inadequate. Use the airway transition to switch to mechanical ventilation.');
+        }
+        a.maskVentilation = false;
+        this.maskVentSec = 0;
+        return ok('Bag-mask ventilation stopped');
+      }
       case 'jaw_thrust': a.jawThrust = !a.jawThrust; return ok(a.jawThrust ? 'Jaw thrust applied' : 'Jaw thrust released');
       case 'release_jaw_thrust': a.jawThrust = false; return ok('Jaw thrust released');
       case 'start_ventilation': if (!a.secured) return no('Secure the airway before mechanical ventilation (or mask ventilate)'); a.ventilated = true; return ok('Mechanical ventilation started');
-      case 'stop_ventilation': a.ventilated = false; return ok('Mechanical ventilation stopped');
+      case 'stop_ventilation':
+        if (a.secured && a.ventilated) return no('Keep mechanical ventilation active while the tube is in place. Use the extubation checklist when ready.');
+        return ok('Mechanical ventilation is already stopped');
       case 'start_surgery': {
+        if (this.stim.surgeryStartAt !== null) return no('The procedure has already started.');
+        const circulation = this.state.alarms.find((alarm) => alarm.active &&
+          ['map_critical', 'hr_critical', 'sensor_fault_map', 'sensor_fault_hr'].includes(alarm.id));
+        if (circulation) return no(`Procedure blocked: ${circulation.message}. Reassess circulation and monitoring before proceeding.`);
+        if (this.plan.mode === 'MAC' && this.state.phase !== 'sedation') return no('Start the sedation phase before the procedure.');
+        if (this.plan.mode === 'MAC' && SEDATION_RANK[this.state.vitals.sedationLevel] > SEDATION_RANK[this.plan.sedationTarget || 'moderate']) {
+          return no('Procedure blocked: simulated sedation is deeper than planned. Reassess breathing and wait until the sedation level is within the plan.');
+        }
+        if (this.plan.mode !== 'MAC' && (this.state.phase !== 'maintenance' ||
+            !a.confirmed || !a.ventilated || this._criticalVentilationAlarm() ||
+            !(this.state.vitals.depthIndex <= TIMING_CONFIG.GA_DEPTH_BAND.value[1]))) {
+          return no('Incision requires maintenance anesthesia, a tracheal tube, active ventilation, and no critical oxygenation or ventilation alarm.');
+        }
+        if (this._criticalVentilationAlarm()) return no('Procedure blocked while a critical oxygenation or ventilation alarm is active.');
+        const unmet = preIncisionItems(this).filter((item) => !item.met &&
+          !(item.id === 'depth' && this.state.periop.depthAck && this.state.vitals.depthIndex < TIMING_CONFIG.GA_DEPTH_BAND.value[0]));
+        if (unmet.length) return no(`Procedure blocked: ${unmet.map((item) => `${item.label} (${item.detail})`).join('; ')}.`);
         this.stim.surgeryStartAt = t; this.stim.surgeryEndAt = null; this.state.surgery.stimulus = 'incision';
         const P = this.state.prophylaxis; let extra = '';
         if (P.indicated) {
@@ -819,15 +949,18 @@ class Simulation {
         }
         return ok(`Surgery started (incision)${extra}`);
       }
-      case 'end_surgery': this.stim.surgeryEndAt = t; this.state.surgery.stimulus = 'closing'; return ok('Surgery ended (closing)');
+      case 'end_surgery':
+        if (this.stim.surgeryStartAt === null || this.stim.surgeryEndAt !== null) return no('There is no active procedure to end.');
+        this.stim.surgeryEndAt = t; this.state.surgery.stimulus = 'closing'; return ok('Surgery ended (closing)');
       case 'extubate': {
         if (!a.secured) return no('No tracheal tube to remove');
         const r = this.extubationReadiness();
+        if (this.state.phase !== 'emergence') return no('Enter emergence before extubation.');
+        if (!r.ready) return no(`Extubation blocked: ${r.criteria.filter((c) => !c.met).map((c) => c.label).join('; ')}.`);
         this.stats.extubation = { tSec: t, ...r };
-        if (this.state.vitals.tofRatio < ALARM_THRESHOLDS.TOFR_EXTUBATION) this.alarmMgr.pulse(t, 'tofr_extubation', 'high', `Extubation with TOFR ${this.state.vitals.tofRatio.toFixed(2)} < 0.9`);
-        a.secured = false; a.ventilated = false; this.stim.extubatedAt = t;
+        a.secured = false; a.confirmed = false; a.co2Breaths = 0; a.ventilated = false; this.stim.extubatedAt = t;
         for (const def of this.armed.splice(0)) this._startEvent(def);
-        return ok(`Extubated — readiness ${r.ready ? 'met' : 'NOT met: ' + r.criteria.filter((c) => !c.met).map((c) => c.label).join(', ')}`);
+        return ok('Extubated — readiness met');
       }
       default: return no(`Unknown action '${id}'`);
     }
@@ -861,6 +994,14 @@ class Simulation {
       : { active: false, by: null, reason: null, startedAtSec: null, durationSec: null, untilSec: null, remainingSec: 0 };
   }
 
+  /** A teaching guard's limit for this patient in the drug's amount unit (null: not applicable in this library). */
+  _teachingLimit(g) {
+    if (!g.factor) return g.value;
+    const drug = getDrug(this.lib, g.drugId);
+    if (!drug) return null;
+    return bolusTeachingLimit(g, drug, (key) => this._rec(drug.id, key));
+  }
+
   /** A valid, unused clinician confirmation for a teaching ceiling (consumed by the caller), or null. */
   _teachingConfirmation(key) {
     const c = this.teaching.confirm[key];
@@ -871,12 +1012,12 @@ class Simulation {
 
   /** Teaching ceilings for the UI and the debrief: [{ key, label, limit, unit, total, totalUnit, above, confirmations, refusals, pendingConfirmation }]. */
   teachingCeilingStatus() {
-    return TEACHING_GUARDS.map((g) => {
+    return TEACHING_GUARDS.filter((g) => !g.factor || this._teachingLimit(g) !== null).map((g) => {
       const fluid = g.key === 'crystalloid';
-      const limit = fluid ? Math.round(g.value * this.patient.weightKg) : g.value;
+      const limit = fluid ? Math.round(g.value * this.patient.weightKg) : g.factor ? roundSig(this._teachingLimit(g)) : g.value;
       const total = fluid ? this.state.fluids.crystalloidMl : this.teaching.given[g.key];
       const c = this.teaching.confirm[g.key];
-      return { key: g.key, label: g.label, limit, unit: fluid ? 'mL' : g.unit, ruleValue: g.value, ruleUnit: g.unit, total: roundSig(total), above: total > limit + 1e-9,
+      return { key: g.key, label: g.label, limit, unit: fluid ? 'mL' : g.factor ? getDrug(this.lib, g.drugId).amountUnit : g.unit, ruleValue: g.value, ruleUnit: g.unit, total: roundSig(total), above: total > limit + 1e-9,
         confirmations: this.teaching.confirmations.filter((x) => x.key === g.key).map((x) => ({ ...x, used: x.used ? { ...x.used } : null })), refusals: this.teaching.refusals[g.key],
         pendingConfirmation: !!(c && !c.used && this.state.tSec - c.tSec <= TEACHING_CEILINGS.CONFIRMATION_VALID_SEC.value + 1e-9), provenance: g.provenance };
     });
@@ -903,9 +1044,15 @@ class Simulation {
   inject(eventId) {
     const def = getScenario(eventId);
     if (!def) return { ok: false, message: `Unknown event '${eventId}'` };
+    if (eventId === 'hemorrhage' && (this.stim.surgeryStartAt === null || this.stim.surgeryEndAt !== null)) {
+      return { ok: false, message: 'Surgical hemorrhage can only be introduced during an active simulated procedure.' };
+    }
     if (def.perturbation.armOnExtubation && this.state.airway.secured) {
       this.armed.push(def); this._log('event', `${def.label} armed (occurs at extubation)`);
       return { ok: true, message: `${def.label} armed` };
+    }
+    if (def.perturbation.armOnExtubation && this.stim.extubatedAt === null) {
+      return { ok: false, message: 'This complication requires a tracheal tube in place or a recorded extubation.' };
     }
     this._startEvent(def);
     return { ok: true, message: def.label };
@@ -941,11 +1088,19 @@ class Simulation {
       at = Math.max(at, Math.min(...cands));
     }
     if (typeof s.afterLoadingOf === 'string') {
-      const loads = this.plan.steps.filter((x) => x !== s && !x.invalid && x.drugId === s.afterLoadingOf && x.kind === 'bolus' && (x.loading || (isFiniteNumber(x.overSec) && x.overSec >= 60)));
-      if (loads.some((x) => !this.executed.has(x.id))) return null;
-      for (const x of loads) { const ex = this.executed.get(x.id); if (!ex.blocked) at = Math.max(at, ex.tSec + (x.overSec || 0)); }
+      const loads = this._loadingPrerequisites(s);
+      if (loads.some((x) => !x.invalid && !this.executed.has(x.id))) return null;
+      for (const x of loads) {
+        const ex = this.executed.get(x.id);
+        if (ex?.ok && !ex.timedCancelled) at = Math.max(at, ex.tSec + (x.overSec || 0));
+      }
     }
     return at;
+  }
+
+  _loadingPrerequisites(step) {
+    return this.plan.steps.filter((candidate) => candidate !== step && candidate.drugId === step.afterLoadingOf &&
+      candidate.kind === 'bolus' && (candidate.loading || candidate.overSec >= 60));
   }
 
   // ------------------------------------------------------------------ stepping
@@ -974,6 +1129,27 @@ class Simulation {
       .filter((x) => x.at !== null && t >= x.at - 1e-9).sort((a, b) => a.at - b.at || a.s.order - b.s.order).map((x) => x.s);
     const premedBusy = (s) => ['induction', 'sedation'].includes(s.phase) && ['bolus', 'infusion', 'inhaled'].includes(s.kind) && this._premedBolusBusy(t);
     for (const s of due) {
+      const drug = getDrug(lib, s.drugId);
+      const startsMedication = s.kind === 'bolus' || (['infusion', 'inhaled'].includes(s.kind) && s.rate > 0);
+      const expiredPhase = ['induction', 'sedation', 'maintenance'].includes(s.phase) && S.phase === 'emergence';
+      const expiredParalytic = s.phase === 'induction' && s.kind === 'bolus' && drug?.cls === 'nmb' &&
+        (S.phase !== 'induction' || S.airway.secured);
+      if ((startsMedication && expiredPhase) || expiredParalytic) {
+        const reason = expiredParalytic ? 'Scheduled induction paralytic expired because the case has moved past intubation.'
+          : `Scheduled ${s.phase} medication expired when emergence or recovery began.`;
+        this.waiting.delete(s.id);
+        this.executed.set(s.id, { tSec: t, ok: false, blocked: true, expired: true, reasons: [reason], warnings: [] });
+        this._log('dose', `BLOCKED ${drug?.name || s.drugId}: ${reason}`);
+        continue;
+      }
+      if (s.phase === 'induction' && S.phase === 'induction' && !S.airway.secured && s.kind === 'bolus' && drug?.cls === 'nmb' &&
+          S.airway.maskVentilation && !this._criticalVentilationAlarm() &&
+          !(S.vitals.depthIndex <= TIMING_CONFIG.GA_DEPTH_BAND.value[1])) {
+        const reason = 'Waiting for adequate simulated hypnosis before routine paralysis';
+        if (!this.waiting.has(s.id)) this._log('dose', `Plan step held: ${drug.name} — ${reason}`);
+        this.waiting.set(s.id, reason);
+        continue;
+      }
       if (s.drugId === 'lidocaine' && s.kind === 'infusion' && s.rate > 0 && this.isLidocaineLoading()) continue;
       if (premedBusy(s)) {
         // Never overlap premedication with induction/sedation drugs: wait until every premed bolus has run and ended.
@@ -999,7 +1175,17 @@ class Simulation {
         if (!a.ok) this._log('dose', `BLOCKED plan fluid step ${s.id}: ${a.message}`);
         r = { ok: a.ok, blocked: !a.ok, reasons: a.ok ? [] : [a.message], warnings: [] };
       } else {
-        r = this._administerImpl({ drugId: s.drugId, kind: s.kind, amount: s.amount, amountUnit: s.amountUnit, rate: s.rate, rateUnit: s.rateUnit, overSec: s.overSec, route: s.route, regimenKey: s.regimenKey }, { source: 'plan' });
+        const loads = typeof s.afterLoadingOf === 'string' ? this._loadingPrerequisites(s) : null;
+        if (loads && (!loads.length || loads.some((load) => {
+          const result = this.executed.get(load.id);
+          return !result?.ok || result.timedCancelled;
+        }))) {
+          const reason = 'Required loading dose was missing, refused, or cancelled. Review the plan before giving maintenance.';
+          this._log('dose', `BLOCKED ${drug?.name || s.drugId}: ${reason}`);
+          r = { ok: false, blocked: true, reasons: [reason], warnings: [] };
+        } else {
+          r = this._administerImpl({ drugId: s.drugId, kind: s.kind, amount: s.amount, amountUnit: s.amountUnit, rate: s.rate, rateUnit: s.rateUnit, overSec: s.overSec, route: s.route, regimenKey: s.regimenKey }, { source: 'plan', planStepId: s.id });
+        }
       }
       this.executed.set(s.id, { tSec: t, ...r });
     }
@@ -1214,9 +1400,15 @@ class Simulation {
     V.dbp = S.sensors.map === 'fault' ? NaN : out.dbp;
     V.spo2 = S.sensors.spo2 === 'fault' ? NaN : out.spo2;
     V.rr = out.rr; V.etco2 = out.etco2; V.depthIndex = out.depthIndex; V.sedationLevel = out.sedationLevel;
+    if (S.airway.secured && !S.airway.confirmed) {
+      S.airway.co2Breaths = S.airway.ventilated && isFiniteNumber(V.etco2) && V.etco2 > 0
+        ? Math.min(7, S.airway.co2Breaths + V.rr * h / 60)
+        : 0;
+    }
     V.tofCount = tof.count; V.tofRatio = tof.ratio;
 
     // 10. statistics
+    recordMonitorSample(this.stats.monitor, V, h);
     if (isFiniteNumber(V.map) && V.map < 65) this.stats.timeMapBelow65Sec += h;
     { const [lo, hi] = TIMING_CONFIG.GA_DEPTH_BAND.value; if (this.plan.mode !== 'MAC' && S.phase === 'maintenance' && S.airway.secured && this.stim.surgeryStartAt !== null && (V.depthIndex < lo || V.depthIndex > hi)) this.stats.depthOutOfBandSec += h; }
     if (isFiniteNumber(V.spo2)) this.stats.minSpo2 = Math.min(this.stats.minSpo2, V.spo2);
@@ -1384,8 +1576,13 @@ class Simulation {
   }
 
   planStatus() {
-    return this.plan.steps.map((s) => ({ id: s.id, phase: s.phase, drugId: s.drugId, kind: s.kind, status: s.invalid ? 'invalid' : this.executed.has(s.id) ? (this.executed.get(s.id).blocked ? 'blocked' : 'done') : 'pending', result: this.executed.get(s.id) || (s.invalid ? { invalid: s.invalid } : null),
-      ...(!this.executed.has(s.id) && this.waiting.has(s.id) ? { waiting: this.waiting.get(s.id) } : {}) }));
+    return this.plan.steps.map((s) => {
+      const result = this.executed.get(s.id);
+      const status = s.invalid ? 'invalid' : !result ? 'pending' : result.expired ? 'expired' : result.blocked ? 'blocked' : 'done';
+      return { id: s.id, phase: s.phase, drugId: s.drugId, kind: s.kind, status,
+        result: result || (s.invalid ? { invalid: s.invalid } : null),
+        ...(!result && this.waiting.has(s.id) ? { waiting: this.waiting.get(s.id) } : {}) };
+    });
   }
 
   summary() {
@@ -1395,6 +1592,9 @@ class Simulation {
     }
     return {
       durationSec: this.state.tSec, totals,
+      monitor: summarizeMonitor(this.stats.monitor),
+      additionalMedicationActions: this.doseLog.filter((dose) => dose.source !== 'plan' &&
+        (dose.kind === 'bolus' || ((dose.kind === 'infusion' || dose.kind === 'inhaled') && dose.rate > 0))).map((dose) => ({ ...dose })),
       timeMapBelow65Sec: Math.round(this.stats.timeMapBelow65Sec),
       minSpo2: isFiniteNumber(this.stats.minSpo2) ? this.stats.minSpo2 : null,
       maxHr: isFiniteNumber(this.stats.maxHr) ? this.stats.maxHr : null,

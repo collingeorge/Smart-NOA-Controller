@@ -293,10 +293,13 @@ export function repeatBolusHold(sim, drugId, route0 = 'IV') {
   if (!log.length) return null;
   if (drugId === 'rocuronium') {
     const need = cfgv('ROCURONIUM_TOPUP_TOF_COUNT_MIN'); const c = sim.state.vitals.tofCount;
+    const last = log[log.length - 1];
+    const peakSec = (getDrug(sim.lib, drugId)?.timing?.peakMin || 0) * 60;
+    if (t < last.tSec + (last.overSec || 0) + peakSec) return { reason: 'rocuronium top-up waits until the previous dose has reached its modeled peak and recovery can be assessed', sources: ['S12'] };
     if (c < need) return { reason: `rocuronium top-up waits for TOF count ≥ ${need} (now ${c}; label: at 25% recovery of control T1 = 3 twitches of TOF)`, sources: ['S12'] };
   }
   if (drugId === 'midazolam') {
-    const last = log[log.length - 1]; const min = cfgv('MIDAZOLAM_REPEAT_MIN_SEC');
+    const last = log[log.length - 1]; const min = Math.max(cfgv('MIDAZOLAM_REPEAT_MIN_SEC'), (last.overSec || 0) + 120);
     if (t - last.tSec < min - 1e-9) return { reason: `repeat midazolam waits ${Math.ceil(min - (t - last.tSec))} s more (label: over ≥ 2 min, then ≥ 2 min to evaluate)`, sources: ['S17'] };
   }
   return labelRepeatHold(sim, drugId, route0);
@@ -336,7 +339,7 @@ export function preIncisionItems(sim, { planMode = sim.plan.mode, sedationCheck 
   const V = sim.state.vitals; const a = sim.state.airway; const items = [];
   const [lo, hi] = cfgv('GA_DEPTH_BAND');
   if (planMode !== 'MAC') {
-    items.push({ id: 'airway', label: 'Airway secured and ventilation running', met: !!(a.secured && a.ventilated), detail: a.secured ? (a.ventilated ? 'tube in, ventilated' : 'not ventilated') : 'airway not secured', sources: [], provenance: CONVENTION, clinician: false });
+    items.push({ id: 'airway', label: 'Tube placement confirmed and ventilation running', met: !!(a.confirmed && a.ventilated), detail: a.confirmed ? (a.ventilated ? 'placement confirmed, ventilated' : 'ventilation inactive') : 'tube placement unconfirmed', sources: [], provenance: CONVENTION, clinician: false });
     items.push({ id: 'depth', label: `Processed-EEG depth index within the GA band ${lo}–${hi}`, met: V.depthIndex >= lo && V.depthIndex <= hi, detail: `index ${V.depthIndex} (simulated; BIS-style)`, sources: src('GA_DEPTH_BAND'), provenance: prov('GA_DEPTH_BAND'), clinician: false });
     const an = analgesiaState(sim);
     items.push({ id: 'analgesia', label: 'Analgesia given per plan (opioid, or opioid-free adjuncts running)', met: an.met, detail: an.met ? (an.opioid ? 'opioid given' : `running: ${an.adj.join(', ')}`) : an.plannedPending ? `${an.plannedPending} planned analgesic step(s) not yet run` : 'no opioid given and no opioid-free adjunct running', sources: [], provenance: CONVENTION, clinician: false });
