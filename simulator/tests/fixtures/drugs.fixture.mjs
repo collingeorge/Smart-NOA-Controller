@@ -35,6 +35,7 @@ export const ALLERGIES = [
   { id: 'propofol', label: 'Propofol' },
   { id: 'rocuronium', label: 'Rocuronium' },
   { id: 'sugammadex', label: 'Sugammadex' },
+  { id: 'beta_lactam_severe', label: 'Severe beta-lactam allergy' },
 ];
 
 export const MEDICATIONS = [
