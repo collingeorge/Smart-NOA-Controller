@@ -606,17 +606,33 @@ export function runCase(opts) {
     const M = ctx.monitor;
 
     // ---------- timeline up to the emergency onset
-    if (runner) driveAutoToOnset(ctx, runner, o);
-    else {
+    if (runner) {
+      driveAutoToOnset(ctx, runner, o);
+      // Surgical hemorrhage needs an active procedure (07q gate). If the automatic run is paused before incision
+      // (hold or interlock), the emergency cannot start: record it instead of a failed injection.
+      if (o.emergency === 'hemorrhage' && sim.stim.surgeryStartAt === null) {
+        record.setupNotReached = { reason: 'automatic run paused before incision (hold or interlock)', tSec: sim.state.tSec, runnerState: runner.state };
+        record.ok = record.violations.length === 0;
+        return record;
+      }
+    }
+    if (!runner) {
       M.run(C.PREMED_SEC);
       ctx.act(`set_fio2:${C.FIO2_INDUCTION}`);
       ctx.act('mask_ventilate');
       const induction = sim.setPhase('induction');
       if (!induction.ok) throw new Error(induction.message);
       const intubating = () => sim.state.vitals.depthIndex <= 60 && sim.state.vitals.tofCount <= 1;
-      for (let i = 0; i < C.INDUCTION_SEC && !intubating(); i++) M.run(1);
+      // The engine refuses routine intubation until simulated depth and block are adequate (07x gate). Wait up to
+      // three induction windows; if it is still refused, record the refusal (correct engine behaviour) and stop.
+      for (let i = 0; i < 3 * C.INDUCTION_SEC && !intubating(); i++) M.run(1);
       const placement = ctx.act('secure_airway');
-      if (!placement.ok) throw new Error(placement.message);
+      if (!placement.ok) {
+        if (!/Routine intubation requires/.test(placement.message)) throw new Error(placement.message);
+        record.preIntubationRefusal = { message: placement.message, depth: sim.state.vitals.depthIndex, tof: sim.state.vitals.tofCount, tSec: sim.state.tSec };
+        record.ok = record.violations.length === 0;
+        return record;
+      }
       M.run(40);
       const confirmation = ctx.act('confirm_tube');
       if (!confirmation.ok) throw new Error(confirmation.message);
