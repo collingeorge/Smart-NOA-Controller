@@ -149,7 +149,9 @@ npm run test:ui
 #   SMOKE_SKIP=1 skips it explicitly when Playwright is not installed; otherwise a missing Playwright FAILS.
 
 # emergency-rescue stress matrix: full run (about 40 s on 4 cores), regenerates EMERGENCY_STRESS.md
-#   (29 Nov 2026: the driver predates later engine gates and currently stops with an error; see AUDIT_2026-11.md)
+#   runs the engine stops before the emergency (set-up refusals) are listed separately in the report
+
+# CI: .github/workflows/simulator-tests.yml runs the suite above and the browser smoke test on every push to main
 node tools/emergency-stress-report.mjs
 
 # lint (dev dependencies only: eslint 9, @eslint/js 9, globals — `npm install` in simulator/;

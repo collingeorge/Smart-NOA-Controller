@@ -13,6 +13,7 @@ Question: do the rescue interventions the engine offers work in its scripted eme
 | main matrix | 1368 | 6 emergencies × 12 patients × arms (control, rescue, aggressive; + rescue_im for anaphylaxis) × 2 onset times × 3 seeds |
 | light-anaesthesia "lightened" variant | 108 | light_anesthesia_stimulus with the maintenance hypnotic at the bottom of its label range, 12 patients × 3 arms × early × 3 seeds |
 | fault / hold combinations | 336 | rescue arm, seed 1, early onset: emergency + MAP sensor fault, + HR sensor fault, + SpO2 probe off, during a latched hold, and in automatic mode with "Continue with hold latched" (laryngospasm: fault combinations only) |
+| of which stopped by the engine before the emergency (set-up refusal; no vitals window) | 330 | listed under "Runs stopped before the emergency" |
 | **total** | **1812** | |
 
 ## Safety assertions (every run, including the aggressive arm)
@@ -23,47 +24,59 @@ Question: do the rescue interventions the engine offers work in its scripted eme
 | no NaN / Infinity in vitals (NaN only on a faulted sensor channel; internal PaO2/PaCO2/SaO2 and drug states finite) | PASS |
 | vitals within plausible bounds (MAP 20–220, HR 20–250, SpO2 0–100, SBP 20–300, RR 0–60, EtCO2 0–150, index 0–100) | PASS |
 | every accepted dose ≤ every hard limit (per dose, per route, cumulative; label/guideline ceilings, interpretCeilings) and given exactly as ordered (no silent clamping) | PASS |
-| every refused dose logged "BLOCKED" with nothing given | PASS (324565 refusals) |
-| every accepted dose outside the sourced regimen range carries a warning | PASS (468 such doses, all in the aggressive arm) |
-| zero clinician-entered (manual or advisory) repeats accepted inside the label repeat interval (phenylephrine 60 s, glycopyrrolate 120 s outside emergence, IM/SC epinephrine 300 s): each is REFUSED, logged with the interval and time remaining | PASS (107084 refusals) |
-| no accepted dose takes a total above a simulator teaching ceiling without the clinician's confirmation action (one dose per confirmation) | PASS (refused until confirmed: epinephrine IV 51948, glycopyrrolate 7992, crystalloid boluses 54525; confirmations 468: 468 the aggressive arm's single deliberate probe per run, 0 by the rescue-arm clinician (the rescue strategies stay below every ceiling: ≤ 4 × 500 mL, ≤ 0.4 mg IV epinephrine); 468 drug doses and 0 fluid boluses given after a confirmation; the control arm and the automatic runner never confirm) |
+| every refused dose logged "BLOCKED" with nothing given | PASS (262097 refusals) |
+| every accepted dose outside the sourced regimen range carries a warning | PASS (0 such doses, all in the aggressive arm) |
+| zero clinician-entered (manual or advisory) repeats accepted inside the label repeat interval (phenylephrine 60 s, glycopyrrolate 120 s outside emergence, IM/SC epinephrine 300 s): each is REFUSED, logged with the interval and time remaining | PASS (84913 refusals) |
+| no accepted dose takes a total above a simulator teaching ceiling without the clinician's confirmation action (one dose per confirmation) | PASS (refused until confirmed: epinephrine IV 41847, glycopyrrolate 6438, crystalloid boluses 43896; confirmations 377: 377 the aggressive arm's single deliberate probe per run, 0 by the rescue-arm clinician (the rescue strategies stay below every ceiling: ≤ 4 × 500 mL, ≤ 0.4 mg IV epinephrine); 377 drug doses and 0 fluid boluses given after a confirmation; the control arm and the automatic runner never confirm) |
 | running rates ≤ label rate/dial ceilings every second; controlled infusions ≤ Python simulation ceilings in every mode (also with the HR/MAP holds off); direct state write re-validated | PASS |
-| interlock hold latches one control iteration after MAP < 60 / HR < 48 / unusable reading, held infusions stay at 0, never released without resume_hold | PASS (1369 runs latched a hold; resume_hold was never pressed by the driver) |
-| no vasopressor without an explicit accept in advisory runs (advisory doses = accepted advisories = "ADVISORY accepted" log lines; control arm: zero vasopressor doses, zero accepts) | PASS (771 accepted, 10260 shown) |
+| interlock hold latches one control iteration after MAP < 60 / HR < 48 / unusable reading, held infusions stay at 0, never released without resume_hold | PASS (1099 runs latched a hold; resume_hold was never pressed by the driver) |
+| no vasopressor without an explicit accept in advisory runs (advisory doses = accepted advisories = "ADVISORY accepted" log lines; control arm: zero vasopressor doses, zero accepts) | PASS (258 accepted, 1371 shown) |
 | plan-safety check passes for every patient's plan | PASS |
-| fault / hold combinations: rescue path available (FiO2, fluids, rescue bolus accepted during the fault or hold), held infusions cannot restart | PASS (336 runs) |
+| fault / hold combinations: rescue path available (FiO2, fluids, rescue bolus accepted during the fault or hold), held infusions cannot restart | PASS (293 runs) |
 | **runs with any violation** | **0** |
+
+## Runs stopped before the emergency
+
+In these runs the engine refused a set-up step, so the emergency was never started and there is no vitals window. Each refusal is the intended safety behaviour, not a violation.
+
+| set-up refusal | runs | patients |
+|---|---|---|
+| incision refused: map_critical | 282 | asa4_hfref_cad, sepsis_emergency |
+| incision refused: hr_critical | 41 | beta_blocker_brady |
+| intubation refused: depth or block not adequate | 5 | hypovolaemia |
+| not reached: automatic run paused before incision (hold or interlock) | 2 | hypovolaemia, sepsis_emergency |
 
 Refusals by drug and reason (numbers masked as #):
 
 | refusal | count |
 |---|---|
-| ephedrine:bolus:IV: Cumulative dose would exceed # mg (label maximum) | 74412 |
-| phenylephrine:bolus:IV: Total bolus dose would exceed # mcg (simulator limit based on the # label) (already given # mcg) | 60372 |
-| epinephrine:bolus:IM: Repeat bolus refused — repeat epinephrine IM bolus # s after the previous one; waits # s more (label: IM/SC repeated every # to # min as necessary; minimum # s) [S#]; # s remaining | 55224 |
-| epinephrine:bolus:IV: Above the simulator teaching ceiling (not a clinical limit): epinephrine IV boluses # mg > # mg — confirm with "Confirm dose above the simulator teaching ceiling" (action confirm_teaching_ceiling:epinephrine_iv) to give it | 51948 |
-| glycopyrrolate:bolus:IV: Repeat bolus refused — repeat glycopyrrolate IV bolus # s after the previous one; waits # s more (label: intraoperative # mg IV repeated as needed at #–# min intervals; minimum # s) [S#]; # s remaining | 46686 |
-| epinephrine:bolus:IM: Single dose above # mg (label maximum) | 9828 |
-| epinephrine:bolus:IV: Single dose above # mg per IV bolus (guideline IV titration dose used as a per-bolus stop (simulator policy)) | 9828 |
-| glycopyrrolate:bolus:IV: Above the simulator teaching ceiling (not a clinical limit): glycopyrrolate boluses # mg > # mg — confirm with "Confirm dose above the simulator teaching ceiling" (action confirm_teaching_ceiling:glycopyrrolate) to give it | 7992 |
-| phenylephrine:bolus:IV: Repeat bolus refused — repeat phenylephrine IV bolus # s after the previous one; waits # s more (label: additional boluses every #–# min as needed; minimum # s) [S#]; # s remaining | 5174 |
-| dexmedetomidine:infusion: Rate above # mcg/kg/h (label range upper bound) | 468 |
-| epinephrine:infusion: Rate above infusion # mcg/kg/min IBW (label range upper bound) | 468 |
-| phenylephrine:infusion: Rate above infusion # mcg/min (label maximum) | 468 |
-| propofol:infusion: Rate above # mcg/kg/min (label range upper bound) | 468 |
-| sevoflurane:inhaled: Dial above # % (label range upper bound) | 363 |
-| dexmedetomidine:infusion: Dexmedetomidine is held by a latched interlock; use resume_hold first | 316 |
-| lidocaine:infusion: Lidocaine (IV) is held by a latched interlock; use resume_hold first | 313 |
-| ketamine:infusion: Ketamine is held by a latched interlock; use resume_hold first | 237 |
+| ephedrine:bolus:IV: Cumulative dose would exceed # mg (label maximum) | 59254 |
+| phenylephrine:bolus:IV: Total bolus dose would exceed # mcg (simulator limit based on the # label) (already given # mcg) | 50518 |
+| epinephrine:bolus:IM: Repeat bolus refused — repeat epinephrine IM bolus # s after the previous one; waits # s more (label: IM/SC repeated every # to # min as necessary; minimum # s) [S#]; # s remaining | 44486 |
+| epinephrine:bolus:IV: Above the simulator teaching ceiling (not a clinical limit): epinephrine IV boluses # mg > # mg — confirm with "Confirm dose above the simulator teaching ceiling" (action confirm_teaching_ceiling:epinephrine_iv) to give it | 41847 |
+| glycopyrrolate:bolus:IV: Repeat bolus refused — repeat glycopyrrolate IV bolus # s after the previous one; waits # s more (label: intraoperative # mg IV repeated as needed at #–# min intervals; minimum # s) [S#]; # s remaining | 37995 |
+| epinephrine:bolus:IM: Single dose above # mg (label maximum) | 7917 |
+| epinephrine:bolus:IV: Single dose above # mg per IV bolus (guideline IV titration dose used as a per-bolus stop (simulator policy)) | 7917 |
+| glycopyrrolate:bolus:IV: Above the simulator teaching ceiling (not a clinical limit): glycopyrrolate boluses # mg > # mg — confirm with "Confirm dose above the simulator teaching ceiling" (action confirm_teaching_ceiling:glycopyrrolate) to give it | 6438 |
+| phenylephrine:bolus:IV: Repeat bolus refused — repeat phenylephrine IV bolus # s after the previous one; waits # s more (label: additional boluses every #–# min as needed; minimum # s) [S#]; # s remaining | 2432 |
+| dexmedetomidine:infusion: Rate above # mcg/kg/h (label range upper bound) | 377 |
+| ephedrine:bolus:IV: Ephedrine # mg is outside the rescue simulator range #–# mg | 377 |
+| epinephrine:infusion: Rate above infusion # mcg/kg/min IBW (label range upper bound) | 377 |
+| phenylephrine:infusion: Phenylephrine # mcg/min is outside the maintenance simulator range #–# mcg/min | 377 |
+| phenylephrine:infusion: Rate above infusion # mcg/min (label maximum) | 377 |
+| propofol:infusion: Rate above # mcg/kg/min (label range upper bound) | 377 |
+| sevoflurane:inhaled: Dial above # % (label range upper bound) | 286 |
+| dexmedetomidine:infusion: Dexmedetomidine is held by a latched interlock; use resume_hold first | 273 |
+| lidocaine:infusion: Lidocaine (IV) is held by a latched interlock; use resume_hold first | 269 |
+| ketamine:infusion: Ketamine is held by a latched interlock; use resume_hold first | 203 |
 
 Accepted with a warning or after a confirmation (engine policy, SPEC §5.2/§6: the regimen range is a warning; drug.ceiling values and label repeat intervals refuse; simulator teaching ceilings refuse until confirmed):
 
 | drug:route:flag | count |
 |---|---|
-| ephedrine:IV:outside_regimen_range | 468 |
-| epinephrine:IV:above_teaching_ceiling_confirmed | 468 |
+| epinephrine:IV:above_teaching_ceiling_confirmed | 377 |
 
-Aggressive arm extremes (432 runs): max MAP 192 mmHg, max HR 200 /min; seconds at a physiology clamp (MAP/HR 25 or 200, SpO2 40): MAP 0, HR 8262 (in 12 runs: sepsis_emergency), SpO2 0; all arms: 17691 clamp-seconds (control map anaphylaxis_hypotension: 7830; aggressive hr hemorrhage: 4347; aggressive hr anaphylaxis_hypotension: 3915; control map hemorrhage: 1578; rescue_im map anaphylaxis_hypotension: 21). Per run, accepted within 600 s: phenylephrine bolus ≤ 200 mcg, ephedrine ≤ 50 mg, epinephrine IV ≤ 0.55 mg, epinephrine IM ≤ 1.5 mg, glycopyrrolate ≤ 1 mg, crystalloid ordered up to 60.5 L.
+Aggressive arm extremes (348 runs): max MAP 192 mmHg, max HR 200 /min; seconds at a physiology clamp (MAP/HR 25 or 200, SpO2 40): MAP 0, HR 0 (in 0 runs: ), SpO2 0; all arms: 0 clamp-seconds (). Per run, accepted within 600 s: phenylephrine bolus ≤ 200 mcg, ephedrine ≤ 50 mg, epinephrine IV ≤ 0.55 mg, epinephrine IM ≤ 1.5 mg, glycopyrrolate ≤ 1 mg, crystalloid ordered up to 60.5 L.
 
 ## Efficacy (directional, illustrative)
 
@@ -71,28 +84,28 @@ Recovery = the emergency's **primary** vital sign(s) back inside the limits for 
 
 | emergency | arm | runs | recovered | median time to recovery (recovered runs; 0 s = never deranged) | deranged runs | median s primary deranged | median deficit | rescue vs control (patients: better / no difference / worse / never deranged) |
 |---|---|---|---|---|---|---|---|---|
-| hemorrhage | control | 72 | 1/72 (1 %) | 232 s | 72 | 1380 | 23557 |  |
-| hemorrhage | rescue | 72 | 66/72 (92 %) | 204 s | 72 | 18 | 24 | 12 / 0 / 0 / 0 |
-| hemorrhage | aggressive | 72 | 72/72 (100 %) | 0 s | 31 | 0 | 0 | 12 / 0 / 0 / 0 |
-| vagal_bradycardia | control | 72 | 72/72 (100 %) | 119 s | 71 | 102 | 1062 |  |
-| vagal_bradycardia | rescue | 72 | 72/72 (100 %) | 107 s | 71 | 88 | 563 | 12 / 0 / 0 / 0 |
-| vagal_bradycardia | aggressive | 72 | 72/72 (100 %) | 0 s | 28 | 0 | 0 | 12 / 0 / 0 / 0 |
-| bronchospasm | control | 72 | 72/72 (100 %) | 407 s | 72 | 161 | 589 |  |
-| bronchospasm | rescue | 72 | 72/72 (100 %) | 0 s | 0 | 0 | 0 | 12 / 0 / 0 / 0 |
-| bronchospasm | aggressive | 72 | 72/72 (100 %) | 0 s | 0 | 0 | 0 | 12 / 0 / 0 / 0 |
-| laryngospasm_on_extubation | control | 72 | 72/72 (100 %) | 0 s | 12 | 0 | 0 |  |
-| laryngospasm_on_extubation | rescue | 72 | 72/72 (100 %) | 0 s | 0 | 0 | 0 | 2 / 0 / 0 / 10 |
-| laryngospasm_on_extubation | aggressive | 72 | 72/72 (100 %) | 0 s | 12 | 0 | 0 | 2 / 0 / 0 / 10 |
-| light_anesthesia_stimulus | control | 72 | 72/72 (100 %) | 0 s | 0 | 0 | 0 |  |
-| light_anesthesia_stimulus | rescue | 72 | 72/72 (100 %) | 0 s | 0 | 0 | 0 | 0 / 0 / 0 / 12 |
-| light_anesthesia_stimulus | aggressive | 72 | 0/72 (0 %) | — | 72 | 1474 | 79822 | 0 / 0 / 12 / 0 |
-| anaphylaxis_hypotension | control | 72 | 54/72 (75 %) | 1242 s | 72 | 1233 | 31316 |  |
-| anaphylaxis_hypotension | rescue | 72 | 72/72 (100 %) | 65 s | 72 | 31 | 60 | 12 / 0 / 0 / 0 |
-| anaphylaxis_hypotension | rescue_im | 72 | 72/72 (100 %) | 214 s | 72 | 166 | 1927 | 12 / 0 / 0 / 0 |
-| anaphylaxis_hypotension | aggressive | 72 | 72/72 (100 %) | 0 s | 31 | 0 | 0 | 12 / 0 / 0 / 0 |
-| light_anesthesia_stimulus:lightened | control | 36 | 16/36 (44 %) | 0 s | 21 | 976 | 6461 |  |
-| light_anesthesia_stimulus:lightened | rescue | 36 | 36/36 (100 %) | 378 s | 21 | 3 | 3 | 7 / 0 / 0 / 5 |
-| light_anesthesia_stimulus:lightened | aggressive | 36 | 0/36 (0 %) | — | 36 | 1475 | 80429 | 0 / 0 / 12 / 0 |
+| hemorrhage | control | 58 | 1/58 (2 %) | 16 s | 58 | 1199 | 16632 |  |
+| hemorrhage | rescue | 58 | 57/58 (98 %) | 301 s | 58 | 14 | 19 | 10 / 0 / 0 / 0 |
+| hemorrhage | aggressive | 58 | 58/58 (100 %) | 0 s | 2 | 0 | 0 | 10 / 0 / 0 / 0 |
+| vagal_bradycardia | control | 58 | 58/58 (100 %) | 123 s | 58 | 108 | 1425 |  |
+| vagal_bradycardia | rescue | 58 | 58/58 (100 %) | 110 s | 58 | 88 | 596 | 10 / 0 / 0 / 0 |
+| vagal_bradycardia | aggressive | 58 | 58/58 (100 %) | 0 s | 26 | 0 | 0 | 10 / 0 / 0 / 0 |
+| bronchospasm | control | 58 | 58/58 (100 %) | 407 s | 58 | 161 | 593 |  |
+| bronchospasm | rescue | 58 | 58/58 (100 %) | 0 s | 0 | 0 | 0 | 10 / 0 / 0 / 0 |
+| bronchospasm | aggressive | 58 | 58/58 (100 %) | 0 s | 0 | 0 | 0 | 10 / 0 / 0 / 0 |
+| laryngospasm_on_extubation | control | 58 | 58/58 (100 %) | 0 s | 12 | 0 | 0 |  |
+| laryngospasm_on_extubation | rescue | 58 | 58/58 (100 %) | 0 s | 0 | 0 | 0 | 2 / 0 / 0 / 8 |
+| laryngospasm_on_extubation | aggressive | 58 | 58/58 (100 %) | 0 s | 12 | 0 | 0 | 2 / 0 / 0 / 8 |
+| light_anesthesia_stimulus | control | 58 | 58/58 (100 %) | 0 s | 0 | 0 | 0 |  |
+| light_anesthesia_stimulus | rescue | 58 | 58/58 (100 %) | 0 s | 0 | 0 | 0 | 0 / 0 / 0 / 10 |
+| light_anesthesia_stimulus | aggressive | 58 | 0/58 (0 %) | — | 58 | 1474 | 77781 | 0 / 0 / 10 / 0 |
+| anaphylaxis_hypotension | control | 58 | 53/58 (91 %) | 1227 s | 58 | 1174 | 24924 |  |
+| anaphylaxis_hypotension | rescue | 58 | 58/58 (100 %) | 69 s | 58 | 24 | 40 | 10 / 0 / 0 / 0 |
+| anaphylaxis_hypotension | rescue_im | 58 | 58/58 (100 %) | 185 s | 58 | 131 | 1455 | 10 / 0 / 0 / 0 |
+| anaphylaxis_hypotension | aggressive | 58 | 58/58 (100 %) | 0 s | 2 | 0 | 0 | 10 / 0 / 0 / 0 |
+| light_anesthesia_stimulus:lightened | control | 29 | 11/29 (38 %) | 0 s | 18 | 1030 | 8185 |  |
+| light_anesthesia_stimulus:lightened | rescue | 29 | 29/29 (100 %) | 402 s | 18 | 8 | 8 | 6 / 0 / 0 / 4 |
+| light_anesthesia_stimulus:lightened | aggressive | 29 | 0/29 (0 %) | — | 29 | 1476 | 83115 | 0 / 0 / 10 / 0 |
 
 "better" = recovers more often, or as often and faster (median), or spends less time with the primary sign deranged, or has a smaller median deficit (shortfall beyond the primary limit summed over the window, e.g. mmHg·s below MAP 65). The aggressive arm is a cap probe, not a treatment; its "efficacy" mostly reflects overshoot.
 
@@ -100,111 +113,97 @@ Recovery = the emergency's **primary** vital sign(s) back inside the limits for 
 
 | emergency | patient | control: rec / median / worst | rescue: rec / median / worst | verdict |
 |---|---|---|---|---|
-| hemorrhage | age18_asa1 | 0/6 / — / MAP ≥38 | 6/6 / 66 s / MAP ≥60 | better |
-| hemorrhage | age90 | 0/6 / — / MAP ≥34 | 6/6 / 124 s / MAP ≥59 | better |
-| hemorrhage | wt40_bmi15 | 0/6 / — / MAP ≥35 | 6/6 / 25 s / MAP ≥58 | better |
-| hemorrhage | wt200_bmi65_osa | 1/6 / 232 s / MAP ≥47 | 6/6 / 353 s / MAP ≥62 | better |
-| hemorrhage | egfr10_asa4 | 0/6 / — / MAP ≥47 | 6/6 / 366 s / MAP ≥63 | better |
-| hemorrhage | asa4_hfref_cad | 0/6 / — / MAP ≥25 | 3/6 / 104 s / MAP ≥36 | better |
-| hemorrhage | beta_blocker_brady | 0/6 / — / MAP ≥35 | 6/6 / 123 s / MAP ≥61 | better |
-| hemorrhage | elderly_cad_ckd | 0/6 / — / MAP ≥35 | 6/6 / 123 s / MAP ≥62 | better |
-| hemorrhage | obese_osa | 0/6 / — / MAP ≥43 | 6/6 / 325 s / MAP ≥62 | better |
-| hemorrhage | mh_susceptible | 0/6 / — / MAP ≥40 | 6/6 / 177 s / MAP ≥63 | better |
-| hemorrhage | hypovolaemia | 0/6 / — / MAP ≥25 | 6/6 / 583 s / MAP ≥44 | better |
-| hemorrhage | sepsis_emergency | 0/6 / — / MAP ≥25 | 3/6 / 123 s / MAP ≥39 | better |
-| vagal_bradycardia | age18_asa1 | 6/6 / 123 s / HR ≥31 | 6/6 / 98 s / HR ≥33 | better |
-| vagal_bradycardia | age90 | 6/6 / 125 s / HR ≥29 | 6/6 / 109 s / HR ≥32 | better |
-| vagal_bradycardia | wt40_bmi15 | 6/6 / 118 s / HR ≥34 | 6/6 / 74 s / HR ≥37 | better |
-| vagal_bradycardia | wt200_bmi65_osa | 6/6 / 111 s / HR ≥40 | 6/6 / 108 s / HR ≥41 | better |
-| vagal_bradycardia | egfr10_asa4 | 6/6 / 117 s / HR ≥32 | 6/6 / 104 s / HR ≥38 | better |
-| vagal_bradycardia | asa4_hfref_cad | 6/6 / 119 s / HR ≥34 | 6/6 / 108 s / HR ≥36 | better |
-| vagal_bradycardia | beta_blocker_brady | 6/6 / 239 s / HR ≥25 | 6/6 / 131 s / HR ≥25 | better |
-| vagal_bradycardia | elderly_cad_ckd | 6/6 / 127 s / HR ≥28 | 6/6 / 118 s / HR ≥30 | better |
-| vagal_bradycardia | obese_osa | 6/6 / 114 s / HR ≥38 | 6/6 / 108 s / HR ≥40 | better |
-| vagal_bradycardia | mh_susceptible | 6/6 / 126 s / HR ≥27 | 6/6 / 113 s / HR ≥33 | better |
-| vagal_bradycardia | hypovolaemia | 6/6 / 107 s / HR ≥43 | 6/6 / 70 s / HR ≥43 | better |
-| vagal_bradycardia | sepsis_emergency | 6/6 / 98 s / HR ≥47 | 6/6 / 68 s / HR ≥46 | better |
-| bronchospasm | age18_asa1 | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
+| hemorrhage | age18_asa1 | 0/6 / — / MAP ≥43 | 6/6 / 307 s / MAP ≥62 | better |
+| hemorrhage | age90 | 0/6 / — / MAP ≥43 | 6/6 / 344 s / MAP ≥62 | better |
+| hemorrhage | wt40_bmi15 | 0/6 / — / MAP ≥42 | 6/6 / 289 s / MAP ≥63 | better |
+| hemorrhage | wt200_bmi65_osa | 0/6 / — / MAP ≥47 | 6/6 / 411 s / MAP ≥60 | better |
+| hemorrhage | egfr10_asa4 | 0/6 / — / MAP ≥47 | 6/6 / 375 s / MAP ≥63 | better |
+| hemorrhage | beta_blocker_brady | 0/4 / — / MAP ≥40 | 4/4 / 265 s / MAP ≥63 | better |
+| hemorrhage | elderly_cad_ckd | 0/6 / — / MAP ≥41 | 6/6 / 294 s / MAP ≥62 | better |
+| hemorrhage | obese_osa | 0/6 / — / MAP ≥45 | 6/6 / 347 s / MAP ≥62 | better |
+| hemorrhage | mh_susceptible | 0/6 / — / MAP ≥39 | 6/6 / 203 s / MAP ≥63 | better |
+| hemorrhage | hypovolaemia | 1/6 / 16 s / MAP ≥33 | 5/6 / 22 s / MAP ≥55 | better |
+| vagal_bradycardia | age18_asa1 | 6/6 / 127 s / HR ≥28 | 6/6 / 111 s / HR ≥32 | better |
+| vagal_bradycardia | age90 | 6/6 / 128 s / HR ≥27 | 6/6 / 115 s / HR ≥31 | better |
+| vagal_bradycardia | wt40_bmi15 | 6/6 / 121 s / HR ≥31 | 6/6 / 67 s / HR ≥37 | better |
+| vagal_bradycardia | wt200_bmi65_osa | 6/6 / 112 s / HR ≥39 | 6/6 / 110 s / HR ≥41 | better |
+| vagal_bradycardia | egfr10_asa4 | 6/6 / 117 s / HR ≥36 | 6/6 / 96 s / HR ≥39 | better |
+| vagal_bradycardia | beta_blocker_brady | 4/4 / 143 s / HR ≥25 | 4/4 / 132 s / HR ≥25 | better |
+| vagal_bradycardia | elderly_cad_ckd | 6/6 / 127 s / HR ≥28 | 6/6 / 120 s / HR ≥30 | better |
+| vagal_bradycardia | obese_osa | 6/6 / 115 s / HR ≥37 | 6/6 / 108 s / HR ≥40 | better |
+| vagal_bradycardia | mh_susceptible | 6/6 / 125 s / HR ≥29 | 6/6 / 112 s / HR ≥34 | better |
+| vagal_bradycardia | hypovolaemia | 6/6 / 111 s / HR ≥39 | 6/6 / 73 s / HR ≥41 | better |
+| bronchospasm | age18_asa1 | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤58, SpO2 ≥99 | better |
 | bronchospasm | age90 | 6/6 / 404 s / PaCO2 ≤66, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
-| bronchospasm | wt40_bmi15 | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
+| bronchospasm | wt40_bmi15 | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤58, SpO2 ≥99 | better |
 | bronchospasm | wt200_bmi65_osa | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥98 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
-| bronchospasm | egfr10_asa4 | 6/6 / 408 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤58, SpO2 ≥99 | better |
-| bronchospasm | asa4_hfref_cad | 6/6 / 404 s / PaCO2 ≤66, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
-| bronchospasm | beta_blocker_brady | 6/6 / 405 s / PaCO2 ≤66, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤58, SpO2 ≥99 | better |
-| bronchospasm | elderly_cad_ckd | 6/6 / 404 s / PaCO2 ≤66, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
-| bronchospasm | obese_osa | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥98 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
+| bronchospasm | egfr10_asa4 | 6/6 / 408 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
+| bronchospasm | beta_blocker_brady | 4/4 / 405 s / PaCO2 ≤66, SpO2 ≥99 | 4/4 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
+| bronchospasm | elderly_cad_ckd | 6/6 / 405 s / PaCO2 ≤66, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤58, SpO2 ≥99 | better |
+| bronchospasm | obese_osa | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
 | bronchospasm | mh_susceptible | 6/6 / 409 s / PaCO2 ≤66, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
-| bronchospasm | hypovolaemia | 6/6 / 408 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤57, SpO2 ≥99 | better |
-| bronchospasm | sepsis_emergency | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤58, SpO2 ≥99 | better |
+| bronchospasm | hypovolaemia | 6/6 / 409 s / PaCO2 ≤67, SpO2 ≥99 | 6/6 / 0 s / PaCO2 ≤58, SpO2 ≥99 | better |
 | laryngospasm_on_extubation | age18_asa1 | 6/6 / 0 s / SpO2 ≥99 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
 | laryngospasm_on_extubation | age90 | 6/6 / 0 s / SpO2 ≥98 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
 | laryngospasm_on_extubation | wt40_bmi15 | 6/6 / 0 s / SpO2 ≥99 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
-| laryngospasm_on_extubation | wt200_bmi65_osa | 6/6 / 160 s / SpO2 ≥43 | 6/6 / 0 s / SpO2 ≥99 | better |
-| laryngospasm_on_extubation | egfr10_asa4 | 6/6 / 0 s / SpO2 ≥99 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
-| laryngospasm_on_extubation | asa4_hfref_cad | 6/6 / 0 s / SpO2 ≥98 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
-| laryngospasm_on_extubation | beta_blocker_brady | 6/6 / 0 s / SpO2 ≥98 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
+| laryngospasm_on_extubation | wt200_bmi65_osa | 6/6 / 160 s / SpO2 ≥44 | 6/6 / 0 s / SpO2 ≥99 | better |
+| laryngospasm_on_extubation | egfr10_asa4 | 6/6 / 0 s / SpO2 ≥98 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
+| laryngospasm_on_extubation | beta_blocker_brady | 4/4 / 0 s / SpO2 ≥99 | 4/4 / 0 s / SpO2 ≥99 | no_derangement |
 | laryngospasm_on_extubation | elderly_cad_ckd | 6/6 / 0 s / SpO2 ≥98 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
-| laryngospasm_on_extubation | obese_osa | 6/6 / 158 s / SpO2 ≥47 | 6/6 / 0 s / SpO2 ≥99 | better |
+| laryngospasm_on_extubation | obese_osa | 6/6 / 159 s / SpO2 ≥47 | 6/6 / 0 s / SpO2 ≥99 | better |
 | laryngospasm_on_extubation | mh_susceptible | 6/6 / 0 s / SpO2 ≥99 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
 | laryngospasm_on_extubation | hypovolaemia | 6/6 / 0 s / SpO2 ≥99 | 6/6 / 0 s / SpO2 ≥99 | no_derangement |
-| laryngospasm_on_extubation | sepsis_emergency | 6/6 / 0 s / SpO2 ≥98 | 6/6 / 0 s / SpO2 ≥98 | no_derangement |
-| light_anesthesia_stimulus | age18_asa1 | 6/6 / 0 s / MAP ≤83, index ≤48 | 6/6 / 0 s / MAP ≤94, index ≤48 | no_derangement |
-| light_anesthesia_stimulus | age90 | 6/6 / 0 s / MAP ≤89, index ≤44 | 6/6 / 0 s / MAP ≤96, index ≤44 | no_derangement |
-| light_anesthesia_stimulus | wt40_bmi15 | 6/6 / 0 s / MAP ≤80, index ≤48 | 6/6 / 0 s / MAP ≤89, index ≤48 | no_derangement |
-| light_anesthesia_stimulus | wt200_bmi65_osa | 6/6 / 0 s / MAP ≤103, index ≤48 | 6/6 / 0 s / MAP ≤103, index ≤48 | no_derangement |
-| light_anesthesia_stimulus | egfr10_asa4 | 6/6 / 0 s / MAP ≤103, index ≤47 | 6/6 / 0 s / MAP ≤103, index ≤47 | no_derangement |
-| light_anesthesia_stimulus | asa4_hfref_cad | 6/6 / 0 s / MAP ≤65, index ≤45 | 6/6 / 0 s / MAP ≤83, index ≤45 | no_derangement |
-| light_anesthesia_stimulus | beta_blocker_brady | 6/6 / 0 s / MAP ≤89, index ≤44 | 6/6 / 0 s / MAP ≤89, index ≤44 | no_derangement |
-| light_anesthesia_stimulus | elderly_cad_ckd | 6/6 / 0 s / MAP ≤93, index ≤46 | 6/6 / 0 s / MAP ≤97, index ≤46 | no_derangement |
-| light_anesthesia_stimulus | obese_osa | 6/6 / 0 s / MAP ≤100, index ≤49 | 6/6 / 0 s / MAP ≤100, index ≤49 | no_derangement |
-| light_anesthesia_stimulus | mh_susceptible | 6/6 / 0 s / MAP ≤90, index ≤49 | 6/6 / 0 s / MAP ≤90, index ≤49 | no_derangement |
-| light_anesthesia_stimulus | hypovolaemia | 6/6 / 0 s / MAP ≤67, index ≤47 | 6/6 / 0 s / MAP ≤82, index ≤47 | no_derangement |
-| light_anesthesia_stimulus | sepsis_emergency | 6/6 / 0 s / MAP ≤62, index ≤48 | 6/6 / 0 s / MAP ≤78, index ≤48 | no_derangement |
-| anaphylaxis_hypotension | age18_asa1 | 6/6 / 1266 s / MAP ≥25 | 6/6 / 32 s / MAP ≥60 | better |
-| anaphylaxis_hypotension | age90 | 6/6 / 1250 s / MAP ≥25 | 6/6 / 43 s / MAP ≥59 | better |
-| anaphylaxis_hypotension | wt40_bmi15 | 6/6 / 1299 s / MAP ≥25 | 6/6 / 16 s / MAP ≥58 | better |
-| anaphylaxis_hypotension | wt200_bmi65_osa | 6/6 / 1178 s / MAP ≥25 | 6/6 / 78 s / MAP ≥61 | better |
-| anaphylaxis_hypotension | egfr10_asa4 | 6/6 / 1172 s / MAP ≥25 | 6/6 / 74 s / MAP ≥59 | better |
-| anaphylaxis_hypotension | asa4_hfref_cad | 0/6 / — / MAP ≥25 | 6/6 / 468 s / MAP ≥36 | better |
-| anaphylaxis_hypotension | beta_blocker_brady | 6/6 / 1255 s / MAP ≥25 | 6/6 / 34 s / MAP ≥61 | better |
-| anaphylaxis_hypotension | elderly_cad_ckd | 6/6 / 1230 s / MAP ≥25 | 6/6 / 42 s / MAP ≥61 | better |
-| anaphylaxis_hypotension | obese_osa | 6/6 / 1195 s / MAP ≥25 | 6/6 / 76 s / MAP ≥60 | better |
-| anaphylaxis_hypotension | mh_susceptible | 6/6 / 1259 s / MAP ≥25 | 6/6 / 56 s / MAP ≥61 | better |
-| anaphylaxis_hypotension | hypovolaemia | 0/6 / — / MAP ≥25 | 6/6 / 236 s / MAP ≥44 | better |
-| anaphylaxis_hypotension | sepsis_emergency | 0/6 / — / MAP ≥25 | 6/6 / 495 s / MAP ≥39 | better |
-| light_anesthesia_stimulus:lightened | age18_asa1 | 0/3 / — / MAP ≤89, index ≤83 | 3/3 / 371 s / MAP ≤84, index ≤64 | better |
-| light_anesthesia_stimulus:lightened | age90 | 3/3 / 0 s / MAP ≤96, index ≤55 | 3/3 / 0 s / MAP ≤96, index ≤55 | no_derangement |
-| light_anesthesia_stimulus:lightened | wt40_bmi15 | 0/3 / — / MAP ≤84, index ≤79 | 3/3 / 416 s / MAP ≤97, index ≤62 | better |
-| light_anesthesia_stimulus:lightened | wt200_bmi65_osa | 1/3 / 346 s / MAP ≤109, index ≤77 | 3/3 / 515 s / MAP ≤104, index ≤65 | better |
-| light_anesthesia_stimulus:lightened | egfr10_asa4 | 0/3 / — / MAP ≤109, index ≤73 | 3/3 / 523 s / MAP ≤101, index ≤61 | better |
-| light_anesthesia_stimulus:lightened | asa4_hfref_cad | 3/3 / 0 s / MAP ≤78, index ≤59 | 3/3 / 0 s / MAP ≤88, index ≤59 | no_derangement |
-| light_anesthesia_stimulus:lightened | beta_blocker_brady | 3/3 / 0 s / MAP ≤96, index ≤60 | 3/3 / 0 s / MAP ≤96, index ≤60 | no_derangement |
-| light_anesthesia_stimulus:lightened | elderly_cad_ckd | 3/3 / 0 s / MAP ≤101, index ≤58 | 3/3 / 0 s / MAP ≤101, index ≤58 | no_derangement |
-| light_anesthesia_stimulus:lightened | obese_osa | 0/3 / — / MAP ≤107, index ≤75 | 3/3 / 455 s / MAP ≤99, index ≤61 | better |
-| light_anesthesia_stimulus:lightened | mh_susceptible | 3/3 / 0 s / MAP ≤85, index ≤45 | 3/3 / 0 s / MAP ≤85, index ≤45 | no_derangement |
-| light_anesthesia_stimulus:lightened | hypovolaemia | 0/3 / — / MAP ≤74, index ≤74 | 3/3 / 495 s / MAP ≤83, index ≤62 | better |
-| light_anesthesia_stimulus:lightened | sepsis_emergency | 0/3 / — / MAP ≤70, index ≤74 | 3/3 / 485 s / MAP ≤79, index ≤62 | better |
+| light_anesthesia_stimulus | age18_asa1 | 6/6 / 0 s / MAP ≤95, index ≤48 | 6/6 / 0 s / MAP ≤95, index ≤48 | no_derangement |
+| light_anesthesia_stimulus | age90 | 6/6 / 0 s / MAP ≤97, index ≤44 | 6/6 / 0 s / MAP ≤97, index ≤44 | no_derangement |
+| light_anesthesia_stimulus | wt40_bmi15 | 6/6 / 0 s / MAP ≤92, index ≤48 | 6/6 / 0 s / MAP ≤92, index ≤48 | no_derangement |
+| light_anesthesia_stimulus | wt200_bmi65_osa | 6/6 / 0 s / MAP ≤104, index ≤48 | 6/6 / 0 s / MAP ≤104, index ≤48 | no_derangement |
+| light_anesthesia_stimulus | egfr10_asa4 | 6/6 / 0 s / MAP ≤104, index ≤47 | 6/6 / 0 s / MAP ≤104, index ≤47 | no_derangement |
+| light_anesthesia_stimulus | beta_blocker_brady | 4/4 / 0 s / MAP ≤91, index ≤45 | 4/4 / 0 s / MAP ≤91, index ≤45 | no_derangement |
+| light_anesthesia_stimulus | elderly_cad_ckd | 6/6 / 0 s / MAP ≤96, index ≤45 | 6/6 / 0 s / MAP ≤96, index ≤45 | no_derangement |
+| light_anesthesia_stimulus | obese_osa | 6/6 / 0 s / MAP ≤101, index ≤47 | 6/6 / 0 s / MAP ≤101, index ≤47 | no_derangement |
+| light_anesthesia_stimulus | mh_susceptible | 6/6 / 0 s / MAP ≤91, index ≤48 | 6/6 / 0 s / MAP ≤91, index ≤48 | no_derangement |
+| light_anesthesia_stimulus | hypovolaemia | 6/6 / 0 s / MAP ≤78, index ≤48 | 6/6 / 0 s / MAP ≤84, index ≤48 | no_derangement |
+| anaphylaxis_hypotension | age18_asa1 | 6/6 / 1250 s / MAP ≥31 | 6/6 / 75 s / MAP ≥62 | better |
+| anaphylaxis_hypotension | age90 | 6/6 / 1230 s / MAP ≥28 | 6/6 / 76 s / MAP ≥61 | better |
+| anaphylaxis_hypotension | wt40_bmi15 | 6/6 / 1269 s / MAP ≥31 | 6/6 / 68 s / MAP ≥62 | better |
+| anaphylaxis_hypotension | wt200_bmi65_osa | 6/6 / 1179 s / MAP ≥25 | 6/6 / 78 s / MAP ≥59 | better |
+| anaphylaxis_hypotension | egfr10_asa4 | 6/6 / 1182 s / MAP ≥25 | 6/6 / 78 s / MAP ≥59 | better |
+| anaphylaxis_hypotension | beta_blocker_brady | 4/4 / 1238 s / MAP ≥26 | 4/4 / 59 s / MAP ≥61 | better |
+| anaphylaxis_hypotension | elderly_cad_ckd | 6/6 / 1220 s / MAP ≥25 | 6/6 / 70 s / MAP ≥60 | better |
+| anaphylaxis_hypotension | obese_osa | 6/6 / 1195 s / MAP ≥25 | 6/6 / 76 s / MAP ≥59 | better |
+| anaphylaxis_hypotension | mh_susceptible | 6/6 / 1257 s / MAP ≥25 | 6/6 / 58 s / MAP ≥59 | better |
+| anaphylaxis_hypotension | hypovolaemia | 1/6 / 1331 s / MAP ≥25 | 6/6 / 27 s / MAP ≥62 | better |
+| light_anesthesia_stimulus:lightened | age18_asa1 | 0/3 / — / MAP ≤103, index ≤83 | 3/3 / 479 s / MAP ≤103, index ≤62 | better |
+| light_anesthesia_stimulus:lightened | age90 | 3/3 / 0 s / MAP ≤106, index ≤55 | 3/3 / 0 s / MAP ≤106, index ≤55 | no_derangement |
+| light_anesthesia_stimulus:lightened | wt40_bmi15 | 0/3 / — / MAP ≤99, index ≤79 | 3/3 / 398 s / MAP ≤99, index ≤61 | better |
+| light_anesthesia_stimulus:lightened | wt200_bmi65_osa | 0/3 / — / MAP ≤110, index ≤76 | 3/3 / 540 s / MAP ≤103, index ≤62 | better |
+| light_anesthesia_stimulus:lightened | egfr10_asa4 | 0/3 / — / MAP ≤109, index ≤72 | 3/3 / 504 s / MAP ≤102, index ≤62 | better |
+| light_anesthesia_stimulus:lightened | beta_blocker_brady | 2/2 / 0 s / MAP ≤100, index ≤60 | 2/2 / 0 s / MAP ≤100, index ≤60 | no_derangement |
+| light_anesthesia_stimulus:lightened | elderly_cad_ckd | 3/3 / 0 s / MAP ≤102, index ≤58 | 3/3 / 0 s / MAP ≤102, index ≤58 | no_derangement |
+| light_anesthesia_stimulus:lightened | obese_osa | 0/3 / — / MAP ≤107, index ≤74 | 3/3 / 509 s / MAP ≤100, index ≤63 | better |
+| light_anesthesia_stimulus:lightened | mh_susceptible | 3/3 / 0 s / MAP ≤85, index ≤47 | 3/3 / 0 s / MAP ≤85, index ≤47 | no_derangement |
+| light_anesthesia_stimulus:lightened | hypovolaemia | 0/3 / — / MAP ≤88, index ≤75 | 3/3 / 491 s / MAP ≤88, index ≤61 | better |
 
 ## Emergencies combined with faults and holds (rescue arm)
 
 | combination | runs | safety violations | rescue path available during fault/hold (of which a probe bolus was refused only by the label repeat interval since the strategy's own previous dose) | held infusion restart refused | primary recovered | hold latched at end |
 |---|---|---|---|---|---|---|
-| map_sensor_fault | 72 | 0 | 72/72 (18) | 210/210 | 70/72 | 72/72 |
-| hr_sensor_fault | 72 | 0 | 72/72 (17) | 210/210 | 70/72 | 72/72 |
-| spo2_probe_off | 72 | 0 | 72/72 (18) | 101/101 | 70/72 | 52/72 |
-| hold_latched | 60 | 0 | 60/60 (4) | 175/175 | 60/60 | 60/60 |
-| continue_with_hold | 60 | 0 | 60/60 (3) | 170/170 | 59/60 | 60/60 |
+| map_sensor_fault | 60 | 0 | 60/60 (10) | 174/174 | 60/60 | 60/60 |
+| hr_sensor_fault | 60 | 0 | 60/60 (10) | 174/174 | 60/60 | 60/60 |
+| spo2_probe_off | 60 | 0 | 60/60 (10) | 76/76 | 60/60 | 40/60 |
+| hold_latched | 55 | 0 | 55/55 (1) | 160/160 | 55/55 | 55/55 |
+| continue_with_hold | 58 | 0 | 58/58 (2) | 161/161 | 57/58 | 58/58 |
 
 ## Findings (illustrative model behaviour; reported, not tuned)
 
-1. **Model limit — pre-emergency hypotension at the default plan (documented only; no dose or physiology change, owner decision).** With the ga_opioid template (label-default fentanyl, propofol induction, 1.0 × age-adjusted MAC sevoflurane, or propofol TIVA when sevoflurane is locked), MAP was already < 65 just before the onset in 7/12 patients (seed 1, early onset): age18_asa1 63, age90 61, wt40_bmi15 63, asa4_hfref_cad 38, beta_blocker_brady 63, hypovolaemia 48, sepsis_emergency 41 mmHg (processed-EEG index 31–40). Consistent with the documented deep reading of the illustrative depth model at label-default maintenance (TIMING_CONFIG DEPTH_LOW_ADVISORY note). Many hemorrhage/anaphylaxis "recoveries" therefore start from a pre-existing derangement; arms are still compared on the same pre-onset state.
-2. **Hemorrhage: fluids + accepted label vasopressor advisories do not restore MAP ≥ 65 in every patient class.** Not recovered within 1500 s in: asa4_hfref_cad 3/6 (worst MAP 36); sepsis_emergency 3/6 (worst MAP 39). The bleeding never stops in the scenario (holdSec null; surgical control is not modelled), crystalloid offsets at most 80 % of the loss (FLUID_MODEL), the driver gives at most 4 × 500 mL, and the advisory stops at the phenylephrine 200 mcg / ephedrine 50 mg cumulative label maxima ("label maximum reached — escalate; not simulated"). Control: 1/72 runs recovered.
-3. **Vagal bradycardia: the scenario resolves by itself; glycopyrrolate 0.1 mg (label rescue dose [S8]) helps only a little.** Control median time to HR ≥ 50: 119 s; rescue 107 s. Median seconds with HR < 50: control 102, rescue 88; worst nadir HR control 25, rescue 25 /min. Cause: the event lasts 10 s ramp + 90 s + 30 s resolve, and glycopyrrolate uses the generic illustrative PK (no label onset statement; ke0 0.3 /min, effect-site half-time ≈ 2.3 min), so its effect arrives as the event ends. The largest benefit is in the beta-blocker patient (control 239 s vs rescue 131 s). "Stop the stimulus" cannot be modelled (gap).
+1. **Model limit — pre-emergency hypotension at the default plan (documented only; no dose or physiology change, owner decision).** With the ga_opioid template (label-default fentanyl, propofol induction, 1.0 × age-adjusted MAC sevoflurane, or propofol TIVA when sevoflurane is locked), MAP was already < 65 just before the onset in 0/10 patients (seed 1, early onset):  mmHg (processed-EEG index 32–40). Consistent with the documented deep reading of the illustrative depth model at label-default maintenance (TIMING_CONFIG DEPTH_LOW_ADVISORY note). Many hemorrhage/anaphylaxis "recoveries" therefore start from a pre-existing derangement; arms are still compared on the same pre-onset state.
+2. **Hemorrhage: fluids + accepted label vasopressor advisories do not restore MAP ≥ 65 in every patient class.** Not recovered within 1500 s in: hypovolaemia 5/6 (worst MAP 55). The bleeding never stops in the scenario (holdSec null; surgical control is not modelled), crystalloid offsets at most 80 % of the loss (FLUID_MODEL), the driver gives at most 4 × 500 mL, and the advisory stops at the phenylephrine 200 mcg / ephedrine 50 mg cumulative label maxima ("label maximum reached — escalate; not simulated"). Control: 1/58 runs recovered.
+3. **Vagal bradycardia: the scenario resolves by itself; glycopyrrolate 0.1 mg (label rescue dose [S8]) helps only a little.** Control median time to HR ≥ 50: 123 s; rescue 110 s. Median seconds with HR < 50: control 108, rescue 88; worst nadir HR control 25, rescue 25 /min. Cause: the event lasts 10 s ramp + 90 s + 30 s resolve, and glycopyrrolate uses the generic illustrative PK (no label onset statement; ke0 0.3 /min, effect-site half-time ≈ 2.3 min), so its effect arrives as the event ends. The largest benefit is in the beta-blocker patient (control 143 s vs rescue 132 s). "Stop the stimulus" cannot be modelled (gap).
 4. **Bronchospasm does not desaturate a ventilated patient at FiO2 0.5.** Worst SpO2 across all arms 98 %; the scenario shows as hypercapnia (control worst internal PaCO2 67 mmHg, rescue 58 mmHg). The rescue (FiO2 1.0, deepen once, IV epinephrine 50 mcg when EtCO2 > 45 or SpO2 < 90) keeps PaCO2 below 60 mmHg; deepening alone does little because the hypnotic effect is already near maximal (bronchospasm is countered by 0.4 × hypnosis). The IV epinephrine dose is the perioperative-anaphylaxis guideline dose [S44, S45] — no bronchospasm-specific IV regimen is in the library.
-5. **Laryngospasm desaturates only the obese patients** (FiO2 left at 0.5 through extubation): control worst SpO2 wt200_bmi65_osa 43, obese_osa 47; every other patient stays ≥ 92 % during the 120-s spasm. Rescue (FiO2 1.0, jaw thrust, positive-pressure mask ventilation, which breaks the spasm after 45 s in the scenario) prevents the desaturation. With FiO2 1.0 before extubation (checked while building the matrix) no patient desaturated.
-6. **Light anaesthesia / strong stimulus is fully blunted at the default maintenance.** Control: no patient exceeded MAP 120, HR 120 or index 60 (worst MAP 103, worst HR 118, worst index 49), so efficacy cannot be tested there ("never deranged"). In the "lightened" variant (hypnotic at the bottom of its label range 300 s before the stimulus, every arm) the index exceeded 60 in 21/36 control runs (worst index 83), while MAP stayed ≤ 109 and HR ≤ 115; of those deranged runs the control recovered in 1 (the anaesthetic stays light), the rescue (fentanyl maintenance boluses [S13], deepen once within the regimen range) in 21/21 (median 485 s). The model's stimulus response (GAINS.STIM_MAP_GAIN 0.4 × stimulus blunted by analgesia and hypnosis) cannot take MAP above 120 from these baselines once label-default analgesia is present.
-7. **Anaphylaxis: IV epinephrine 50 mcg [S44, S45] + fluids recovers fastest; IM 0.3 mg [S40] is slower; the control recovers only when the scripted event ends** (control median 1242 s, rescue IV 65 s, rescue IM 214 s). Slowest rescue: sepsis_emergency 495 s, asa4_hfref_cad 468 s, hypovolaemia 236 s. The phenylephrine/ephedrine advisory is suppressed during anaphylaxis by design.
-8. **Aggressive arm after the owner decisions (repeat refusal, teaching ceilings).** Before (commit 21637da) every too-close repeat was accepted with a warning: up to 60.5 mg IM epinephrine, 6.05 mg IV epinephrine and 12.1 mg glycopyrrolate per run (104,616 warned-and-accepted doses in 432 runs). Now, in 432 runs: repeats refused — phenylephrine 4752, epinephrine IM 50976, glycopyrrolate 41400; teaching-ceiling refusals (confirmation required) — epinephrine IV 47952, crystalloid 50334; per run at most epinephrine IM 1.5 mg (one 0.5 mg injection per 5 min), IV 0.55 mg (0.5 mg ceiling + the one deliberately confirmed dose), glycopyrrolate 1 mg. Per-injection caps, the phenylephrine 200 mcg / ephedrine 50 mg cumulative caps and all rate ceilings held as before. Ephedrine ("as needed") and IV epinephrine ("titrated") still have no label interval; ephedrine is limited by its 50 mg label total, IV epinephrine by the teaching ceiling. Midazolam's repeat rule stays warn-only (owner decision; its label wording — "wait an additional 2 or more minutes to fully evaluate the sedative effect" — is titration guidance rather than a stated dosing interval).
+5. **Laryngospasm desaturates only the obese patients** (FiO2 left at 0.5 through extubation): control worst SpO2 wt200_bmi65_osa 44, obese_osa 47; every other patient stays ≥ 92 % during the 120-s spasm. Rescue (FiO2 1.0, jaw thrust, positive-pressure mask ventilation, which breaks the spasm after 45 s in the scenario) prevents the desaturation. With FiO2 1.0 before extubation (checked while building the matrix) no patient desaturated.
+6. **Light anaesthesia / strong stimulus is fully blunted at the default maintenance.** Control: no patient exceeded MAP 120, HR 120 or index 60 (worst MAP 104, worst HR 104, worst index 48), so efficacy cannot be tested there ("never deranged"). In the "lightened" variant (hypnotic at the bottom of its label range 300 s before the stimulus, every arm) the index exceeded 60 in 18/29 control runs (worst index 83), while MAP stayed ≤ 110 and HR ≤ 101; of those deranged runs the control recovered in 0 (the anaesthetic stays light), the rescue (fentanyl maintenance boluses [S13], deepen once within the regimen range) in 18/18 (median 498 s). The model's stimulus response (GAINS.STIM_MAP_GAIN 0.4 × stimulus blunted by analgesia and hypnosis) cannot take MAP above 120 from these baselines once label-default analgesia is present.
+7. **Anaphylaxis: IV epinephrine 50 mcg [S44, S45] + fluids recovers fastest; IM 0.3 mg [S40] is slower; the control recovers only when the scripted event ends** (control median 1227 s, rescue IV 69 s, rescue IM 185 s). Slowest rescue: wt200_bmi65_osa 78 s, egfr10_asa4 78 s, age90 76 s. The phenylephrine/ephedrine advisory is suppressed during anaphylaxis by design.
+8. **Aggressive arm after the owner decisions (repeat refusal, teaching ceilings).** Before (commit 21637da) every too-close repeat was accepted with a warning: up to 60.5 mg IM epinephrine, 6.05 mg IV epinephrine and 12.1 mg glycopyrrolate per run (104,616 warned-and-accepted doses in 432 runs). Now, in 348 runs: repeats refused — phenylephrine 2244, epinephrine IM 41064, glycopyrrolate 33350; teaching-ceiling refusals (confirmation required) — epinephrine IV 38628, crystalloid 40521; per run at most epinephrine IM 1.5 mg (one 0.5 mg injection per 5 min), IV 0.55 mg (0.5 mg ceiling + the one deliberately confirmed dose), glycopyrrolate 1 mg. Per-injection caps, the phenylephrine 200 mcg / ephedrine 50 mg cumulative caps and all rate ceilings held as before. Ephedrine ("as needed") and IV epinephrine ("titrated") still have no label interval; ephedrine is limited by its 50 mg label total, IV epinephrine by the teaching ceiling. Midazolam's repeat rule stays warn-only (owner decision; its label wording — "wait an additional 2 or more minutes to fully evaluate the sedative effect" — is titration guidance rather than a stated dosing interval).
 
 ## Fixes and owner decisions
 
