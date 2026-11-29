@@ -20,6 +20,19 @@ function wrap(text, width) {
   return lines;
 }
 
+/**
+ * Instructor assessment worksheets, one per module (perioperative since 07l; palliative pain and end-of-life
+ * care added 29 Nov 2026). Five criteria each, marked D / C / N/O with an "Event / time" line for evidence.
+ */
+export const WORKSHEETS = Object.freeze({
+  periop: Object.freeze({ evidence: 'Use the case timeline to record supporting evidence.',
+    criteria: Object.freeze(['Assessment and plan', 'Readiness and sequence', 'Medication decisions', 'Monitoring and response', 'Handoff and reflection']) }),
+  pain: Object.freeze({ evidence: 'Use the reviews, decisions and dose record to cite supporting evidence.',
+    criteria: Object.freeze(['Assessment and goals of care', 'Regimen choice and starting dose', 'Review decisions and titration', 'Symptom and adverse-effect monitoring', 'Communication and reflection']) }),
+  eol: Object.freeze({ evidence: 'Use the reviews, decisions and dose record to cite supporting evidence.',
+    criteria: Object.freeze(['Goals of care and capacity', 'Comfort regimen and dosing', 'Proportionality and sedation documentation', 'Symptom monitoring and response', 'Family communication and reflection']) }),
+});
+
 export function buildDebriefPdf(module, blocks, { instructorWorksheet = false } = {}) {
   const pages = [];
   const heading = 'Smart NOA | Simulation debrief';
@@ -70,10 +83,11 @@ export function buildDebriefPdf(module, blocks, { instructorWorksheet = false } 
     y -= 7;
   }
   if (instructorWorksheet) {
+    const sheet = instructorWorksheet === true ? WORKSHEETS.periop : instructorWorksheet;
     space(300);
     body('Instructor assessment worksheet', true);
-    body('Mark D (demonstrated), C (needs coaching), or N/O (not observed). Use the case timeline to record supporting evidence.');
-    for (const criterion of ['Assessment and plan', 'Readiness and sequence', 'Medication decisions', 'Monitoring and response', 'Handoff and reflection']) {
+    body(`Mark D (demonstrated), C (needs coaching), or N/O (not observed). ${sheet.evidence}`);
+    for (const criterion of sheet.criteria) {
       label(criterion, 44, y, 10, true);
       label('D [ ]    C [ ]    N/O [ ]', 410, y, 10);
       y -= 16;
@@ -210,5 +224,5 @@ export function downloadDebriefPdf(module, patient, root = document.getElementBy
   }
   sections.push(...workflowBlocks(workflow));
   const title = { periop: 'Perioperative anesthesia', pain: 'Palliative pain management', eol: 'End-of-life care' }[module];
-  downloadText(`smart-noa-${module}-debrief.pdf`, buildDebriefPdf(title, sections, { instructorWorksheet: module === 'periop' }), 'application/pdf');
+  downloadText(`smart-noa-${module}-debrief.pdf`, buildDebriefPdf(title, sections, { instructorWorksheet: WORKSHEETS[module] || false }), 'application/pdf');
 }
