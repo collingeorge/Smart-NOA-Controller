@@ -100,6 +100,10 @@ async function toSurgery(page) {
   await page.click('#ph-surgery');
 }
 async function loadCase(page, id) {
+  // Start each case from a clean page: close any dialog an earlier failed test left open, return to the
+  // perioperative module (29 Nov 2026), so one failure does not cascade into every later test.
+  await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
+  if (!(await page.isVisible('#stepper-1'))) { await page.click('#mod-periop'); await page.waitForSelector('#stepper-1'); }
   await page.click('#stepper-1');
   await page.waitForSelector('#pf-example');
   await page.selectOption('#pf-example', id);
@@ -277,7 +281,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.match(dl.suggestedFilename(), /\.json$/);
     });
 
-    await t.test('extubating when not ready asks for confirmation and is logged', async () => {
+    await t.test('extubating when not ready is blocked (no override) and the tube stays in', async () => {
       await page.click('#stepper-4'); await page.waitForSelector('#mon-play');
       await page.click('#mon-debrief'); await page.click('.actions .btn:has-text("Run again")');
       await page.waitForSelector('#mon-play');
@@ -286,10 +290,13 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await toMaintenance(page);
       await page.click('#ph-emergence');
       await page.click('#ph-extubate');
-      await page.waitForSelector('#ext-override');
-      await page.click('#ext-override');
+      await page.waitForSelector('#extubate-dialog[open]');
+      assert.match(await page.textContent('#extubate-body'), /Extubation is blocked/);
+      assert.equal(await page.locator('#ext-confirm').count(), 0, 'no Extubate button while readiness is unmet');
+      await page.click('#extubate-dialog .btn:has-text("Cancel")');
+      assert.equal((await simState(page)).airway.secured, true, 'tube stays in');
       const log = (await simLog(page)).map((e) => e.message).join('\n');
-      assert.match(log, /User confirmed extubation despite unmet readiness/);
+      assert.doesNotMatch(log, /despite unmet readiness/);
     });
 
     await t.test('MAC moderate sedation case runs', async () => {
@@ -635,7 +642,8 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.waitForTimeout(1000); // paused: no simulated time may pass (any advance would be a failure)
       const b = await simState(page);
       assert.equal(b.t, a.t, `sim time did not advance (${a.t} → ${b.t})`);
-      assert.ok(await page.isVisible('#ext-override'), 'not ready: override path offered');
+      assert.match(await page.textContent('#extubate-body'), /Extubation is blocked/, 'not ready: blocked, no override');
+      assert.equal(await page.locator('#ext-confirm').count(), 0, 'no Extubate button while readiness is unmet');
       { // regression (05l final review): the dialog lists the real readiness criteria, never "[object Object]"
         const items = await page.$$eval('#extubate-dialog .ready-list li', (ls) => ls.map((l) => l.textContent));
         assert.ok(items.length >= 4, `readiness rows in the dialog: ${items.length}`);
