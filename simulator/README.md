@@ -152,6 +152,7 @@ npm run test:ui
 #   runs the engine stops before the emergency (set-up refusals) are listed separately in the report
 
 # CI: .github/workflows/simulator-tests.yml runs the suite above and the browser smoke test on every push to main
+# Audit records: AUDIT-2026-11-29.md (latest), AUDIT-07E.md, AUDIT_2026-11.md (detailed log); web page: audit.html
 node tools/emergency-stress-report.mjs
 
 # lint (dev dependencies only: eslint 9, @eslint/js 9, globals — `npm install` in simulator/;

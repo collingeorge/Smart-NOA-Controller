@@ -20,3 +20,7 @@ The action audit tracked wrong-mode phase changes in both directions, returning 
 ## Interpretation
 
 The latest checks found no recurrence of the specific unsafe behaviors they tracked. The results apply to the tested release, profiles, and inputs. They do not cover arbitrary doses, three or more interacting flags, longer action sequences, every imported plan, or every palliative and end-of-life scenario. This educational simulator uses fictional patients and has not been validated for clinical use.
+
+## Later audits
+
+- [29 November 2026](AUDIT-2026-11-29.md): regression, safety and penetration-style testing of the live release `b7f9c193`, including the arbitrary doses, imported plans and palliative and end-of-life scenarios listed above as outside this audit.

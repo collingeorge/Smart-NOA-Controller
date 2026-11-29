@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulator audit | Smart NOA Simulator</title>
+  <link rel="stylesheet" href="css/simulator.css">
+</head>
+<body>
+  <header class="site-top"><div class="site-top__inner">
+    <a href="./">Back to Smart NOA Simulator</a>
+    <a href="sources.html">Clinical sources</a>
+  </div></header>
+  <main id="main" class="container">
+    <h1>Simulator audit</h1>
+    <p>Testing records for the Smart NOA simulator: what was tested, what failed, what was fixed, and what remains untested. Newest first.</p>
+    <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
+
+    <section class="card" id="audit-2026-11-29">
+      <h2>29 November 2026 — regression, safety and penetration-style testing</h2>
+      <p>Live release at the end of this audit: Cloudflare version <code>b7f9c193</code>, built by GitHub Actions from CM-2026 <code>374bbda</code> (Smart-NOA-Controller <code>51ce719</code>).</p>
+      <h3>Checks and results</h3>
+      <ul>
+        <li><strong>Engine regression:</strong> 374 of 374 passed on the release before changes; 384 of 384 at the end (10 tests added).</li>
+        <li><strong>Browser smoke test:</strong> now runs on GitHub Actions on every push. First run: 20 of 38 checks passed (the test predated newer engine gates). After updating it: 37 of 37 tests pass.</li>
+        <li><strong>Hostile case files:</strong> 1,650 files at 3× and 1,000× the highest allowed dose or rate, with unit tricks, for every drug and example patient: all refused or blocked from Run. Prototype keys, forged approvals and run state, 17 implausible patients and degenerate timing: all refused, dropped or blocked.</li>
+        <li><strong>Repeated doses:</strong> 200 repeated maximum boluses of every bolus regimen for six patients: blocked after the fix below.</li>
+        <li><strong>Direct engine commands and palliative bounds:</strong> absurd, negative, NaN and wrong-unit doses, and out-of-range palliative doses, intervals and PRN doses: all refused.</li>
+        <li><strong>Emergency stress matrix:</strong> 1,812 runs, 0 safety violations, 0 exceptions; 330 runs stopped correctly at an engine set-up refusal before the emergency.</li>
+        <li><strong>Live site:</strong> every published file compared byte for byte after each of six deployments (787 of 787 checkable files match on the final release). Security headers present (Content-Security-Policy with <code>script-src 'self'</code>, no framing, no MIME sniffing, HSTS). Test hooks absent in production. 462 hostile imports re-run on the live site: none runnable.</li>
+        <li><strong>Manual click-through:</strong> full guided cases, debrief PDFs, manual dosing to the new limit, real files through the import dialog, export and re-import, both palliative modules: all as designed.</li>
+        <li><strong>Clinical source links:</strong> 77 checked; none dead; 21 behind publisher bot checks were not re-opened.</li>
+      </ul>
+      <h3>What failed and what was fixed</h3>
+      <ul>
+        <li><strong>No limit on repeated full doses for 11 drugs</strong> (six full propofol induction doses in five minutes were accepted). Fixed with repeat-dose teaching limits that require a logged confirmation; the plan check blocks Run when planned doses exceed them.</li>
+        <li><strong>A published PDF served empty</strong> after one deployment (a Windows path-length limit during upload). Redeployed and verified.</li>
+        <li><strong>Emergency stress tool and browser smoke test out of date</strong> with newer engine gates. Both updated and passing.</li>
+        <li><strong>A syntax error introduced during this work</strong> was caught by the browser test before it reached the site; a syntax check of every module was added.</li>
+        <li><strong>Palliative debriefs</strong> gained an instructor rubric and a PDF worksheet; the PDF now includes the dose record and event log.</li>
+      </ul>
+      <h3>Not yet tested or reviewed</h3>
+      <ul>
+        <li>No clinician or instructor has reviewed the new dose limits or the worksheet criteria.</li>
+        <li>Three or more interacting patient flags and long action sequences are not exhaustively tested.</li>
+        <li>Automated browser tests use Chromium only; Firefox, Safari and a screen-reader audit were not done.</li>
+        <li>The Python reference controller's tests were not run in this audit.</li>
+        <li>This is not an independent penetration test of the hosting; anyone can alter their own copy of the page in a browser.</li>
+      </ul>
+      <p><a href="AUDIT-2026-11-29.md">Full audit record</a> · <a href="AUDIT_2026-11.md">Detailed audit log</a> · <a href="EMERGENCY_STRESS.md">Stress report</a> · <a href="https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml">Automated test runs on GitHub</a></p>
+    </section>
+
+    <section class="card" id="audit-07e">
+      <h2>Release 07e — pairwise safety audit</h2>
+      <p>Audit record for release 07e (Cloudflare deployment <code>f29400e0</code>).</p>
+      <ul>
+        <li><strong>Engine regression:</strong> 361 passed, 0 failed, 0 skipped.</li>
+        <li><strong>Patient flags:</strong> All 47 condition, allergy, and medication flags reached Assessment and persisted on return to Patient.</li>
+        <li><strong>Medication lockouts:</strong> All 1,081 distinct flag pairs were checked across 42 regimens. None of the 45,402 checks found a pair that removed a lock applied by either flag alone.</li>
+        <li><strong>Action order:</strong> The audit ran 42 selected actions individually and in every ordered pair across four custom patients, two anesthesia modes, and two starting phases per mode. None of the 28,896 runs reproduced the five tracked bypasses.</li>
+        <li><strong>Patient input bounds:</strong> All 20 out-of-range entries across 10 numeric fields blocked access to Run.</li>
+        <li><strong>Oxygen-monitor fault:</strong> The live simulator refused a propofol infusion increase and explained why. Reduction and stop remained available.</li>
+      </ul>
+      <p>The action audit tracked wrong-mode phase changes in both directions, returning to the preoperative phase without restarting, premature surgical time-out, and triggering an extubation complication before tube placement or removal. Arbitrary doses, imported plans and the palliative and end-of-life modules were outside this audit; the 29 November audit above covers them.</p>
+      <p><a href="AUDIT-07E.md">Read the 07e audit record</a></p>
+    </section>
+  </main>
+</body>
+</html>
