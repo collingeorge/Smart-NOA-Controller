@@ -3,7 +3,7 @@
 // Free text (family notes, documentation) is only ever set as input values or textContent — never HTML.
 import { h, clear, announce, setText, reconcileKeyed, setChildrenIf, fill, add } from './dom.js';
 import { srcTags } from './sources.js';
-import { downloadDebriefPdf } from './debrief-pdf.js';
+import { downloadDebriefPdf, WORKSHEETS } from './debrief-pdf.js';
 import { PALLIATIVE_CASES, PALLIATIVE_OPIOIDS, PALLIATIVE_RULES as R, SEDATION_MIDAZOLAM as SM, ETHICS_PANEL, GOC_PROMPTS, TREATMENTS_TRIED, EXCLUSIONS_TEXT, OPTIONS, PALLIATIVE_BANNER } from '../data/palliative.js';
 import { validatePalliative, derivePalliative, recommendStart, breakthroughDose, convertOpioid, createPalliativeSim, isSedationReduction, midazolamPolicy, mmePerDay, fmtDay } from '../engine/palliative.js';
 
@@ -437,8 +437,32 @@ function eolPanels(sim, say, refresh) {
   return wrap;
 }
 
-// ----------------------------------------------------------------------------- step 4: debrief
-function stepDebrief(box) {
+// Suggested instructor rubric (29 Nov 2026): the same five criteria as the module's PDF worksheet (WORKSHEETS).
+const RUBRIC_TEXT = {
+  pain: [
+    'Explains the pain assessment, opioid status, renal or hepatic adjustments and the patient’s goals. Review the assessment and flags.',
+    'Justifies the drug, route, starting dose, interval and PRN dose against the label range and adjustments. Review the regimen and totals.',
+    'Explains each daily-review decision (approved or declined) and any rotation reduction chosen. Review the reviews and decisions.',
+    'Interprets pain, sedation, respiratory rate and bowel effects and the response to any alarm. Review the alarms and per-day totals.',
+    'Summarizes the plan for the patient and family and identifies one improvement. Review the family communication notes.',
+  ],
+  eol: [
+    'Explains goals of care, capacity, surrogate and advance-directive status and how they shaped care. Review the assessment.',
+    'Justifies the comfort regimen, any conversion and the PRN dose, and confirms opioids were not escalated to sedate. Review the regimen and totals.',
+    'Shows that every documentation item was complete before sedation and that titration matched the documented target. Review the documentation checklist and proportionality timeline.',
+    'Interprets the target symptom, RASS and respiratory rate and the response to any alarm. Review the alarms and titrations.',
+    'Summarizes what was discussed with the family and identifies one improvement. Review the family communication notes.',
+  ],
+};
+function rubricCard(module) {
+  const sheet = WORKSHEETS[module]; const text = RUBRIC_TEXT[module];
+  if (!sheet || !text) return null;
+  return h('section', { class: 'card', id: 'pal-db-rubric' }, h('h3', {}, 'Suggested instructor rubric'),
+    h('p', {}, 'For each criterion, record demonstrated, needs coaching, or not observed. Note a time or event and one next step. The PDF includes the matching worksheet.'),
+    h('ul', { class: 'list list--tight' }, sheet.criteria.map((c, i) => h('li', {}, `${c}. ${text[i]}`))));
+}
+
+// ----------------------------------------------------------------------------- step 4: debrieffunction stepDebrief(box) {
   const sim = pal.sim; const sm = sim.summary();
   const g = sm.documentation;
   const dl = h('button', { type: 'button', class: 'btn btn--primary', id: 'pal-download' }, 'Download session (JSON)');
@@ -462,6 +486,7 @@ function stepDebrief(box) {
       h('div', { class: 'table-wrap' }, h('table', { class: 'table table--compact', id: 'pal-db-titrations' }, h('thead', {}, h('tr', {}, ['Time', 'Approved action', 'RASS', 'Target', 'Symptom score'].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', {}, sm.sedation.titrations.map((t) => h('tr', {}, h('td', {}, fmtDay(t.tMin)), h('td', {}, t.text), h('td', {}, String(t.rass)), h('td', {}, t.target === null ? '—' : String(t.target)), h('td', {}, t.symptomScore === null ? '—' : fmt(t.symptomScore))))))),
       h('p', {}, `Hydration/nutrition: ${sm.hydration.discussed ? 'discussed' : 'not documented as discussed'}; decision ${sm.hydration.decision || '—'}. `, hydNote)) : null,
+    rubricCard(pal.module),
     h('section', { class: 'card' }, h('h3', {}, 'Family communication notes'), family),
     h('section', { class: 'card card--muted' }, h('h3', {}, 'Ethics notes'), h('ul', { class: 'list' },
       h('li', {}, 'Palliative sedation relieves refractory suffering; intent, proportionality and titration to comfort distinguish it from euthanasia or medical aid in dying. Laws and policies differ by jurisdiction. ', srcTags(['S101', 'S102'])),
@@ -469,7 +494,9 @@ function stepDebrief(box) {
       h('li', {}, EXCLUSIONS_TEXT),
       h('li', {}, 'Model limits: every symptom score, RASS and respiratory rate is illustrative model output from author estimates; the model is not validated.'))),
     h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'btn btn--primary', onclick: () => downloadDebriefPdf(pal.module, sim.patient, box) }, 'Download debrief (PDF)'),
+      h('button', { type: 'button', class: 'btn btn--primary', 'data-debrief-pdf': '', onclick: () => downloadDebriefPdf(pal.module, sim.patient, box, {
+        summary: sm, log: sim.state.log, mar: sim.state.mar,
+      }) }, 'Download debrief (PDF)'),
       dl));
   if (pal.module === 'eol') {
     const sym = sm.sedation.symptom || 'agitation';
