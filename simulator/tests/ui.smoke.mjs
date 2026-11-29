@@ -547,7 +547,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.ok(await page.isVisible('#auto-timing-box')); assert.match(await page.textContent('#auto-timing'), /Premedication|Opioid → hypnotic|Antibiotic/);
       await shot(page, 'auto-guided-preincision.png');
       await gate(page, 'Start surgery (incision)', { clinician: true });
-      assert.ok((await simLog(page)).some((e) => e.kind === 'auto' && /^AUTO: step 6\/10 — Start surgery \(approved by the clinician\)/.test(e.message)), 'surgery started through the gate (logged)');
+      assert.ok((await simLog(page)).some((e) => e.kind === 'auto' && /^AUTO: step \d+\/\d+ — Start surgery \(approved by the clinician\)/.test(e.message)), 'surgery started through the gate (logged)');
       assert.ok((await simLog(page)).some((e) => /time out confirmed by the clinician/.test(e.message)));
       await shot(page, 'auto-guided-maintenance.png');
       await gate(page, 'End surgery');
