@@ -34,6 +34,7 @@ export function numbers({ noa = NOA_CONFIG, timing = TIMING_CONFIG, teaching = T
     phenyl: t('PHENYLEPHRINE_REPEAT_MIN_SEC'), glyco: t('GLYCOPYRROLATE_RESCUE_REPEAT_MIN_SEC'), epiIm: t('EPINEPHRINE_IM_REPEAT_MIN_SEC'),
     depthLowSec: t('DEPTH_LOW_ADVISORY_SUSTAIN_SEC'), band: t('GA_DEPTH_BAND'),
     epiIv: teaching.EPINEPHRINE_IV_BOLUS_TOTAL, glycoTotal: teaching.GLYCOPYRROLATE_BOLUS_TOTAL, crystalloid: teaching.CRYSTALLOID_TOTAL_ML_PER_KG, confirmSec: teaching.CONFIRMATION_VALID_SEC.value,
+    repeat: Object.values(teaching).filter((x) => x && x.factor), // repeat-dose guards (29 Nov 2026): factor × largest single dose
     advisoryHr: rescue.AGENT_SELECTION_HR_BELOW.value,
   };
 }
@@ -55,7 +56,7 @@ export function buildBlocks(cfg = {}) {
     `| Longest suspension | 1–${n.suspendMax} s | \`interlock_suspension_max_sec\` (simulator convention) |`,
     `| Long-hold note interval | ${n.longSec} s (${n.longMin} min) | \`interlock_long_hold_advisory_sec\` (simulator convention) |`,
     `| Label repeat intervals (clinician repeat refused) | phenylephrine IV ${n.phenyl} s, glycopyrrolate IV ${n.glyco} s (outside emergence), epinephrine IM/SC ${n.epiIm} s | \`TIMING_CONFIG\` (lower bounds of the label intervals) |`,
-    `| Teaching ceilings (simulator conventions) | epinephrine IV boluses ${n.epiIv.value} ${n.epiIv.unit}, glycopyrrolate boluses ${n.glycoTotal.value} ${n.glycoTotal.unit}, crystalloid ${n.crystalloid.value} ${n.crystalloid.unit}; one confirmation covers one dose within ${n.confirmSec} s | \`TEACHING_CEILINGS\` |`,
+    `| Teaching ceilings (simulator conventions) | epinephrine IV boluses ${n.epiIv.value} ${n.epiIv.unit}, glycopyrrolate boluses ${n.glycoTotal.value} ${n.glycoTotal.unit}, crystalloid ${n.crystalloid.value} ${n.crystalloid.unit}; repeat-dose guards as a multiple of the patient's largest single dose: ${n.repeat.map((g) => `${g.drugId} ${g.value}×`).join(', ')}; one confirmation covers one dose within ${n.confirmSec} s | \`TEACHING_CEILINGS\` |`,
     `| Depth-low advisory (text only) | index below ${n.band[0]} for ≥ ${n.depthLowSec} s | \`TIMING_CONFIG.DEPTH_LOW_ADVISORY_SUSTAIN_SEC\` |`,
   ].join('\n');
 
@@ -161,7 +162,7 @@ export function buildBlocks(cfg = {}) {
       '  UI["Browser UI (ui/): plan editor, monitor, hold and suspension panels, debrief"]',
       '  ENG["Simulation engine (engine/sim.js): illustrative patient, PK/PD and physiology"]',
       '  LIB["Drug library (data/drugs.js) with its source registry"]',
-      `  DOSE["Dose rules: label ceilings, lockouts and warnings, label repeat intervals (${n.phenyl} / ${n.glyco} / ${n.epiIm} s), teaching ceilings (${n.epiIv.value} ${n.epiIv.unit} / ${n.glycoTotal.value} ${n.glycoTotal.unit} / ${n.crystalloid.value} ${n.crystalloid.unit})"]`,
+      `  DOSE["Dose rules: label ceilings, lockouts and warnings, label repeat intervals (${n.phenyl} / ${n.glyco} / ${n.epiIm} s), teaching ceilings (${n.epiIv.value} ${n.epiIv.unit} / ${n.glycoTotal.value} ${n.glycoTotal.unit} / ${n.crystalloid.value} ${n.crystalloid.unit}; repeat-dose guards ${Math.min(...n.repeat.map((g) => g.value))}–${Math.max(...n.repeat.map((g) => g.value))}× largest single dose for ${n.repeat.length} agents)"]`,
       `  CORE["Shared interlock core (engine/interlocks.js): fail-safe, rate ceilings, HR < ${n.hr}, MAP < ${n.map}, two-step release, suspension up to ${n.suspendMax} s"]`,
       '  PY["Python reference (smart_noa_controller.py, config.yaml)"]',
       '  RUN["Guided and automatic modes (engine/autorun.js): scripted steps, pause rules"]',
@@ -180,7 +181,7 @@ export function buildBlocks(cfg = {}) {
       '  NONE -.- ENG',
     ]),
     '',
-    `**Text alternative.** The browser UI drives a single simulation engine with an illustrative patient, PK/PD and physiology model. Every dose passes the dose rules — label ceilings, contraindication lockouts and warnings, label repeat intervals (phenylephrine ${n.phenyl} s, glycopyrrolate ${n.glyco} s, IM/SC epinephrine ${n.epiIm} s) and the teaching ceilings (epinephrine IV boluses ${n.epiIv.value} ${n.epiIv.unit}, glycopyrrolate ${n.glycoTotal.value} ${n.glycoTotal.unit}, crystalloid ${n.crystalloid.value} ${n.crystalloid.unit}) — fed by the drug library and its source registry. Each simulated second the engine calls the shared interlock core, which implements the same rules and messages as the Python reference controller (checked by parity tests): the sensor fail-safe, rate ceilings, HR < ${n.hr} and MAP < ${n.map} holds, the two-step release and the suspension of up to ${n.suspendMax} s. Guided and automatic modes use the same actions as the on-screen buttons and pause under fixed rules; advisories only suggest, and the clinician accepts or dismisses them. Everything is written to a time-stamped event log that feeds the debrief and the downloadable session JSON. There is no monitor, pump or record-system interface.`,
+    `**Text alternative.** The browser UI drives a single simulation engine with an illustrative patient, PK/PD and physiology model. Every dose passes the dose rules — label ceilings, contraindication lockouts and warnings, label repeat intervals (phenylephrine ${n.phenyl} s, glycopyrrolate ${n.glyco} s, IM/SC epinephrine ${n.epiIm} s) and the teaching ceilings (epinephrine IV boluses ${n.epiIv.value} ${n.epiIv.unit}, glycopyrrolate ${n.glycoTotal.value} ${n.glycoTotal.unit}, crystalloid ${n.crystalloid.value} ${n.crystalloid.unit}; and repeat-dose guards of ${Math.min(...n.repeat.map((g) => g.value))}–${Math.max(...n.repeat.map((g) => g.value))} × the patient's largest single dose for ${n.repeat.map((g) => g.drugId).join(', ')}) — fed by the drug library and its source registry. Each simulated second the engine calls the shared interlock core, which implements the same rules and messages as the Python reference controller (checked by parity tests): the sensor fail-safe, rate ceilings, HR < ${n.hr} and MAP < ${n.map} holds, the two-step release and the suspension of up to ${n.suspendMax} s. Guided and automatic modes use the same actions as the on-screen buttons and pause under fixed rules; advisories only suggest, and the clinician accepts or dismisses them. Everything is written to a time-stamped event log that feeds the debrief and the downloadable session JSON. There is no monitor, pump or record-system interface.`,
   ].join('\n');
   return out;
 }
