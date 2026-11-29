@@ -1,0 +1,40 @@
+name: Simulator tests
+# Runs the web simulator's regression suite and the Playwright browser smoke test on every push to main.
+# EDUCATIONAL SIMULATION — fictional patients — not a medical device.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "simulator/**"
+      - "SAFETY_DESIGN.md"
+      - "config.yaml"
+      - ".github/workflows/simulator-tests.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: simulator-tests
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Node version
+        run: node --version
+      - name: Regression suite (engine, drug library, case files, PDF, stress subset)
+        run: node --test tests/*.test.mjs
+      - name: Model card and safety diagrams are up to date
+        run: |
+          node tools/model-card-tables.mjs --check
+          (cd .. && node simulator/tools/safety-diagrams.mjs --check)
+      - name: Install Playwright and Chromium (test-only; not part of the site)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: node --test tests/ui.smoke.mjs
