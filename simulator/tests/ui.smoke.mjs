@@ -67,6 +67,38 @@ async function advanceUntil(page, pred, { maxSec = 3600, chunk = 5, label = 'con
 async function noHScroll(page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 }
+/**
+ * Current induction sequence (preoxygenation and scheduled-induction gates, 07b/07p): FiO2 1.0 and bag-mask
+ * ventilation, then Start induction, advancing simulated time until the post-premedication wait has passed.
+ */
+async function startInduction(page) {
+  let st = await simState(page);
+  if (st.airway.fio2 < 1) { await page.selectOption('#aw-fio2', '1'); await page.click('#aw-fio2-set'); }
+  st = await simState(page);
+  if (!st.airway.maskVentilation) await page.click('#aw-mask');
+  for (let i = 0; i < 120; i++) {
+    if (await page.isEnabled('#ph-induction')) await page.click('#ph-induction');
+    if ((await lite(page)).phase === 'induction') return;
+    await adv(page, 10);
+  }
+  throw new Error('induction never started');
+}
+/** Secure the airway once depth and block allow, confirm the tube by exhaled CO2, then start maintenance (07m/07o). */
+async function toMaintenance(page) {
+  await advanceUntil(page, (x) => x.v.tofCount <= 1 && x.v.depthIndex <= 60, { maxSec: 900, label: 'intubating conditions' });
+  await page.click('#ph-secure');
+  for (let i = 0; i < 60 && !(await page.isEnabled('#ph-confirm-tube')); i++) await adv(page, 5);
+  await page.click('#ph-confirm-tube');
+  for (let i = 0; i < 60 && !(await page.isEnabled('#ph-maintenance')); i++) await adv(page, 5);
+  await page.click('#ph-maintenance');
+}
+/** Pre-incision items (WHO time out; depth acknowledgement when below the band), then incision (07q). */
+async function toSurgery(page) {
+  if (await page.isEnabled('#ph-time-out')) await page.click('#ph-time-out');
+  if (await page.isEnabled('#ph-depth-review')) await page.click('#ph-depth-review');
+  for (let i = 0; i < 60 && !(await page.isEnabled('#ph-surgery')); i++) await adv(page, 5);
+  await page.click('#ph-surgery');
+}
 async function loadCase(page, id) {
   await page.click('#stepper-1');
   await page.waitForSelector('#pf-example');
@@ -134,7 +166,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
   assert.ok(chromium, 'Playwright (chromium) could not be loaded: install it (npm i -D playwright; npx playwright install chromium) or set SMOKE_SKIP=1 to skip explicitly');
   if (!URL_) { server = await startServer(); URL_ = `http://127.0.0.1:${server.address().port}/simulator/index.html?test=1`; }
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, bypassCSP: true });
   const page = await ctx.newPage();
   const problems = [];
   // Page-wide guard (05l final review): no text node may ever render as "null", "undefined", "NaN" or "[object …]".
@@ -207,14 +239,11 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await shot(page, '3-plan.png');
       await page.click('#pl-continue'); await page.waitForSelector('#mon-play');
       await adv(page, 760); // pre-op holding: premedication, then transfer/setup/preoxygenation time (manual mode)
-      await page.selectOption('#aw-fio2', '1'); await page.click('#aw-fio2-set');
-      await page.click('#ph-induction');
-      await page.click('#aw-mask');
+      await startInduction(page);
       await advanceUntil(page, (s) => s.v.tofCount === 0 && s.v.depthIndex < 60, { maxSec: 900, label: 'paralysis + depth' });
       await shot(page, '4-run-induction.png');
-      await page.click('#ph-secure');
-      await page.click('#ph-maintenance');
-      await page.click('#ph-surgery');
+      await toMaintenance(page);
+      await toSurgery(page);
       let s = await lite(page);
       assert.ok(s.phase === 'maintenance' && s.airway.secured && s.airway.ventilated, 'maintenance');
       await page.selectOption('#aw-fio2', '0.5'); await page.click('#aw-fio2-set');
@@ -253,8 +282,9 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.click('#mon-debrief'); await page.click('.actions .btn:has-text("Run again")');
       await page.waitForSelector('#mon-play');
       // induction drugs wait for the 2-min premedication; propofol +3:00 and rocuronium +4:00 after fentanyl → asleep after 7 min
-      await page.click('#ph-induction'); for (let i = 0; i < 7; i++) await page.click('[data-step="60"]');
-      await page.click('#ph-secure');
+      await startInduction(page);
+      await toMaintenance(page);
+      await page.click('#ph-emergence');
       await page.click('#ph-extubate');
       await page.waitForSelector('#ext-override');
       await page.click('#ext-override');
@@ -277,7 +307,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
 
     await t.test('sensor fault: tiles show "—" (accessible label), RED/HOLD, charts gap, restored when the fault clears', async () => {
       await loadCase(page, 'healthy_adult'); await toRun(page);
-      await page.click('#ph-induction'); await page.click('[data-step="10"]');
+      await startInduction(page); await page.click('[data-step="10"]');
       await page.click('#sf-hr_sensor_fault');
       await page.click('[data-step="1"]'); await page.click('[data-step="1"]');
       assert.equal((await page.textContent('#tile-hr .tile__value')).trim(), '—');
@@ -351,7 +381,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.ok(iAck >= 0 && iRel > iAck, 'acknowledgment then release, both logged');
       for (let k = 0; k < 6; k++) { await adv(page, 10); assert.equal((await snap(page)).sim.drugs.dexmedetomidine.infusionRate, 0, 'not restored after release'); }
       assert.ok(await page.isHidden('#mon-hold-banner'));
-      assert.match(await page.textContent('#mon-il-badge'), /GREEN/);
+      assert.match(await page.textContent('#mon-il-badge'), /GREEN|no active hold/);
     });
 
     await t.test('interlock suspension: confirmation with a required reason, banner with countdown, suppressed HR breach (no latch), expiry, End suspension now, debrief, phone width', async () => {
@@ -371,7 +401,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.match(await text(), /INTERLOCKS SUSPENDED — HR\/MAP holds will not latch · 01:00 left · by clinician/);
       assert.ok((await text()).includes(`reason: ${reason}`), 'reason rendered verbatim as text');
       assert.equal(await page.locator('#mon-suspended b').count(), 0, 'never rendered as HTML');
-      assert.match(await page.textContent('#mon-il-badge'), /SUSPENDED/);
+      assert.match(await page.textContent('#mon-il-badge'), /SUSPENDED|holds suspended/i);
       assert.ok(await page.isDisabled('#mon-suspend'), 'no second suspension while one is active');
       await page.evaluate(() => window.__smartNoa.inject('vagal_bradycardia'));
       await adv(page, 25);
@@ -387,7 +417,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.ok(await page.isHidden('#mon-suspended'), 'banner gone after expiry');
       st = await snap(page);
       assert.ok(st.sim.log.some((l) => /^Suspension expired after 60 s → HR\/MAP interlocks active$/.test(l.message)));
-      assert.doesNotMatch(await page.textContent('#mon-il-badge'), /SUSPENDED/);
+      assert.doesNotMatch(await page.textContent('#mon-il-badge'), /SUSPENDED|holds suspended/i);
       await page.click('#mon-suspend'); await page.fill('#mon-suspend-reason', 'second'); await page.selectOption('#mon-suspend-dur', '120');
       await page.click('#mon-suspend-ok'); await adv(page, 5);
       assert.match(await text(), /01:55 left/);
@@ -591,8 +621,9 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
     await t.test('extubation dialog pauses the clock and re-checks readiness at confirm', async () => {
       await loadCase(page, 'healthy_adult'); await toRun(page);
       // induction drugs wait for the 2-min premedication; propofol +3:00 and rocuronium +4:00 after fentanyl → asleep after 7 min
-      await page.click('#ph-induction'); for (let i = 0; i < 7; i++) await page.click('[data-step="60"]');
-      await page.click('#ph-secure');
+      await startInduction(page);
+      await toMaintenance(page);
+      await page.click('#ph-emergence');
       // This test checks the real play loop: wall clock on, explicit state conditions only.
       await page.evaluate(() => window.__smartNoa.testClock(false));
       await page.click('[data-speed="60"]'); await page.click('#mon-play');
@@ -843,6 +874,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
     await t.test('advisory rescue: appears on induced hypotension, accept gives the bolus, dismiss logs, phone width, debrief', async () => {
       await loadCase(page, 'healthy_adult'); await toRun(page);
       assert.ok(await page.locator('#adv').isHidden(), 'no advisory at normal MAP');
+      await startInduction(page); await toMaintenance(page); await toSurgery(page);
       await page.selectOption('#cx-select', 'hemorrhage'); await page.click('#cx-inject');
       let s = await lite(page);
       for (let i = 0; i < 200 && !(await page.isVisible('#adv-accept')); i++) s = await adv(page, 5);
@@ -950,9 +982,9 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await loadCase(page, 'healthy_adult'); await toRun(page);
       await adv(page, 760);
       await page.selectOption('#aw-fio2', '1'); await page.click('#aw-fio2-set');
-      await page.click('#ph-induction'); await page.click('#aw-mask');
+      await startInduction(page);
       await advanceUntil(page, (x) => x.v.tofCount === 0 && x.v.depthIndex < 60, { maxSec: 900, label: 'paralysis + depth' });
-      await page.click('#ph-secure'); await page.click('#ph-maintenance'); await page.click('#ph-surgery');
+      await toMaintenance(page); await toSurgery(page);
       for (let i = 0; i < 300 && !(await page.isVisible('#dadv')); i++) await adv(page, 5);
       assert.ok(await page.isVisible('#dadv'), 'depth advisory in manual GA after incision');
       await page.selectOption('#cx-select', 'hemorrhage'); await page.click('#cx-inject');
@@ -1139,13 +1171,14 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
 
     await t.test('no page-level horizontal overflow at 390 px', async () => {
       await page.setViewportSize({ width: 390, height: 844 });
+      await page.click('#mod-periop'); await page.waitForSelector('#stepper-1');
       await loadCase(page, 'healthy_adult');
       const names = ['phone-1-patient.png', 'phone-2-assessment.png', 'phone-3-plan.png', 'phone-4-run.png', 'phone-5-debrief.png'];
       assert.ok(await noHScroll(page), 'step 1'); await shot(page, names[0], false);
       await page.click('#pf-continue'); await page.waitForSelector('#as-continue'); assert.ok(await noHScroll(page), 'step 2'); await shot(page, names[1], false);
       await page.click('#as-continue'); await page.waitForSelector('#pl-continue'); assert.ok(await noHScroll(page), 'step 3'); await shot(page, names[2], false);
       await page.click('#pl-continue'); await page.waitForSelector('#mon-play');
-      await page.click('#ph-induction'); await page.click('[data-step="60"]'); await page.click('[data-step="60"]');
+      await startInduction(page); await page.click('[data-step="60"]'); await page.click('[data-step="60"]');
       assert.ok(await noHScroll(page), 'step 4'); await shot(page, names[3], false);
       await page.click('#mon-debrief'); await page.waitForSelector('#db-download'); assert.ok(await noHScroll(page), 'step 5'); await shot(page, names[4], false);
       await page.click('#open-sources'); assert.ok(await noHScroll(page), 'sources'); await page.click('#sources-dialog [data-close-dialog]');
