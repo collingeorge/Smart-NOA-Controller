@@ -229,19 +229,21 @@ export function renderMonitor(ctx, main) {
   // Phase controls call the shared case actions (engine/case-actions.js) — the same calls the
   // guided/automatic runner makes.
   const caseAct = (id) => {
-    // Manual mode stays the clinician's choice, but starting induction/sedation inside the premedication
-    // interval is flagged (plan drugs still never overlap a running premedication bolus; engine/sim.js).
+    // Sedation keeps its existing premedication timing advisory. Induction uses the shared readiness checks.
     let warn = null;
-    if (id === 'start_induction' || id === 'start_sedation') {
-      const pm = premedStatus(sim); const min = id === 'start_induction' ? PREMED_TO_INDUCTION_MIN_SEC : PREMED_TO_INDUCTION_MIN_SEC - TIMING_CONFIG.PREOXYGENATION_SEC.value;
-      if (pm.pending || (pm.lastEndSec !== null && sim.state.tSec < pm.lastEndSec + min)) warn = `Timing warning: ${pm.pending ? 'premedication still pending' : `only ${fmtClock(sim.state.tSec - pm.lastEndSec)} after the premedication ended`} — the recommended minimum is ${min / 60} min (pre-op holding ${TIMING_CONFIG.PREMED_TO_TRANSFER_SEC.value / 60} min, OR setup${id === 'start_induction' ? ', preoxygenation' : ''}). Induction drugs wait until the premedication bolus has finished.`;
+    if (id === 'start_sedation') {
+      const pm = premedStatus(sim); const min = PREMED_TO_INDUCTION_MIN_SEC - TIMING_CONFIG.PREOXYGENATION_SEC.value;
+      if (pm.pending || (pm.lastEndSec !== null && sim.state.tSec < pm.lastEndSec + min)) warn = `Timing warning: ${pm.pending ? 'premedication still pending' : `only ${fmtClock(sim.state.tSec - pm.lastEndSec)} after the premedication ended`} — the recommended minimum is ${min / 60} min. Scheduled sedation drugs wait until the premedication bolus has finished.`;
     }
     const r = CASE_ACTIONS[id](sim); feedback(warn && r.ok ? `${r.message} ${warn}` : r.message, !r.ok, !!warn); if (warn) announce(warn); return r;
   };
   const phaseCtl = isGA ? [
     pbtn('induction', 'Start induction', () => caseAct('start_induction')),
     pbtn('secure', 'Secure airway', () => caseAct('secure_airway')),
+    pbtn('confirm-tube', 'Confirm tube placement', () => caseAct('confirm_tube')),
     pbtn('maintenance', 'Start maintenance', () => caseAct('start_maintenance')),
+    pbtn('time-out', 'Confirm surgical time out', () => caseAct('confirm_time_out')),
+    pbtn('depth-review', 'Acknowledge depth below band', () => caseAct('acknowledge_depth_below_band')),
     pbtn('surgery', 'Start surgery', () => caseAct('start_surgery')),
     pbtn('endsurgery', 'End surgery', () => caseAct('end_surgery')),
     pbtn('emergence', 'Begin emergence', () => caseAct('begin_emergence')),
@@ -252,6 +254,7 @@ export function renderMonitor(ctx, main) {
     }),
   ] : [
     pbtn('sedation', 'Start sedation', () => caseAct('start_sedation')),
+    pbtn('time-out', 'Confirm procedure time out', () => caseAct('confirm_time_out')),
     pbtn('surgery', 'Start procedure', () => caseAct('start_procedure')),
     pbtn('endsurgery', 'End procedure', () => caseAct('end_procedure')),
     pbtn('emergence', 'End sedation / recovery', () => caseAct('end_sedation')),
@@ -853,7 +856,7 @@ export function renderMonitor(ctx, main) {
     // interlocks
     const st = S.interlocks.status;
     const suspended = !!(S.interlocks.suspension && S.interlocks.suspension.active);
-    ilBadge.className = `il-badge il-badge--${st.toLowerCase()}${suspended ? ' il-badge--suspended' : ''}`; setText(ilBadge, `Interlocks: ${st}${suspended ? ' · SUSPENDED' : ''}${S.interlocks.enabled ? '' : ' · HR/MAP holds off'}`);
+    ilBadge.className = `il-badge il-badge--${st.toLowerCase()}${suspended ? ' il-badge--suspended' : ''}`; setText(ilBadge, S.interlocks.enabled ? `HR/MAP: ${suspended ? 'holds suspended' : st === 'GREEN' ? 'no active hold' : st}` : 'HR/MAP holds off');
     setText(ilStatus, INTERLOCK_TEXT[st] || st); ilStatus.className = `il-status il-status--${st.toLowerCase()}`;
     const hdr = S.interlocks.hold && S.interlocks.hold.reasons.length ? ` — reason(s): ${S.interlocks.hold.reasons.map((x) => x.reason).join('; ')}` : '';
     setText(ilHeld, S.interlocks.holdLatched ? `Held: ${S.interlocks.heldDrugs.map((id) => getDrugById(lib, id)?.name || id).join(', ') || 'none'}${hdr}` : 'No hold latched.');
@@ -864,20 +867,27 @@ export function renderMonitor(ctx, main) {
     // phase buttons
     const ph = S.phase; const surg = surgeryState(sim);
     const en = (id, on) => { if (phaseBtns[id]) phaseBtns[id].disabled = !on; };
+    en('time-out', !surg.started && !S.periop.timeOut && (isGA ? ph === 'maintenance' : ph === 'sedation'));
     if (isGA) {
-      en('induction', ph === 'premed'); en('secure', !A.secured && (ph === 'induction' || ph === 'maintenance' || ph === 'emergence') && !run.extubated);
-      en('maintenance', ph === 'induction'); en('surgery', !surg.started || surg.ended); en('endsurgery', surg.started && !surg.ended);
-      en('emergence', ph === 'maintenance'); en('extubate', A.secured);
-      setText(nextHint, ph === 'premed' ? 'Next: Start induction.' : ph === 'induction' && !A.secured ? 'Next: when the patient is asleep and paralysed (TOF count 0–1), Secure airway (starts the ventilator).' : ph === 'induction' ? 'Next: Start maintenance.' : ph === 'maintenance' && !surg.started ? 'Next: Start surgery.' : ph === 'maintenance' && !surg.ended ? 'Surgery in progress. End surgery when done.' : ph === 'maintenance' ? 'Next: Begin emergence.' : A.secured ? 'Emergence: reverse block if needed, wait for the readiness checklist, then Extubate.' : 'Extubated. Observe, then Finish → Debrief.');
+      en('induction', ph === 'premed' && A.maskVentilation);
+      en('secure', !A.secured && ph === 'induction' && !run.extubated);
+      en('confirm-tube', A.secured && !A.confirmed && A.co2Breaths >= 7);
+      en('maintenance', ph === 'induction' && A.confirmed && A.ventilated);
+      en('depth-review', ph === 'maintenance' && !surg.started && !S.periop.depthAck && V.depthIndex < TIMING_CONFIG.GA_DEPTH_BAND.value[0]);
+      en('surgery', ph === 'maintenance' && !surg.started && A.secured && A.ventilated);
+      en('endsurgery', surg.started && !surg.ended);
+      en('emergence', ph === 'maintenance'); en('extubate', A.secured && ph === 'emergence');
+      const lightWithTube = A.secured && ['induction', 'maintenance'].includes(ph) && V.depthIndex > TIMING_CONFIG.GA_DEPTH_BAND.value[1];
+      setText(nextHint, lightWithTube ? 'Attention: the tube is in place and simulated anesthetic depth is too light for routine progression. Check anesthetic delivery before incision.' : ph === 'premed' ? (A.maskVentilation ? 'Next: Start induction.' : 'Before induction, enable bag-mask ventilation under Airway & Ventilation.') : ph === 'induction' && !A.secured ? 'Check simulated anesthetic depth and TOF count before securing the airway.' : ph === 'induction' ? (A.confirmed ? 'Next: Start maintenance.' : 'Wait for simulated exhaled CO₂, then confirm tube placement.') : ph === 'maintenance' && !surg.started ? 'Next: Start surgery.' : ph === 'maintenance' && !surg.ended ? 'Surgery in progress. End surgery when done.' : ph === 'maintenance' ? 'Next: Begin emergence.' : A.secured ? 'Emergence: reverse block if needed, wait for the readiness checklist, then Extubate.' : 'Extubated. Observe, then Finish → Debrief.');
     } else {
       en('sedation', ph === 'premed'); en('surgery', ph === 'sedation' && (!surg.started || surg.ended)); en('endsurgery', surg.started && !surg.ended); en('emergence', ph === 'sedation');
       setText(nextHint, ph === 'premed' ? 'Next: Start sedation.' : ph === 'sedation' && !surg.started ? 'Next: Start procedure when the target depth is reached.' : ph === 'sedation' ? 'Procedure in progress; watch depth vs target, SpO2 and EtCO2.' : 'Recovery. Finish → Debrief when done.');
     }
     // airway
-    setText(awState, `${A.secured ? 'Tracheal tube in place' : 'Natural airway'} · ${A.secured && A.ventilated ? 'mechanical ventilation' : A.maskVentilation ? 'bag-mask ventilation' : 'no ventilatory support'}${A.jawThrust ? ' · jaw thrust' : ''} · FiO2 ${A.fio2.toFixed(2)}`);
+    setText(awState, `${A.confirmed ? 'Tube placement confirmed' : A.secured ? 'Tube placed · confirmation pending' : 'Natural airway'} · ${A.secured && A.ventilated ? 'mechanical ventilation' : A.maskVentilation ? 'bag-mask ventilation' : 'no ventilatory support'}${A.jawThrust ? ' · jaw thrust' : ''} · FiO2 ${A.fio2.toFixed(2)}`);
     maskBtn.setAttribute('aria-pressed', String(!!A.maskVentilation)); maskBtn.textContent = A.maskVentilation ? 'Stop mask ventilation' : 'Mask ventilate'; maskBtn.disabled = A.secured;
     jawBtn.setAttribute('aria-pressed', String(!!A.jawThrust)); jawBtn.textContent = A.jawThrust ? 'Release jaw thrust' : 'Jaw thrust';
-    secBtn.disabled = A.secured; ventOn.disabled = !A.secured || A.ventilated; ventOff.disabled = !A.ventilated;
+    secBtn.disabled = A.secured || !isGA || ph !== 'induction'; ventOn.disabled = !A.secured || A.ventilated; ventOff.disabled = !A.ventilated;
     if (document.activeElement !== fio2Sel) fio2Sel.value = String([0.21, 0.3, 0.4, 0.5, 0.6, 0.8, 1].find((v) => Math.abs(v - A.fio2) < 1e-6) ?? fio2Sel.value);
     if (fluids) setText(fluidOut, S.fluids && isNum(S.fluids.crystalloidMl) ? `${fmtNum(S.fluids.crystalloidMl, 0)} mL` : '0 mL');
     if (fluids) setText(flTeach, teachText(teachFor('crystalloid')));

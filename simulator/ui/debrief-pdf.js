@@ -20,7 +20,7 @@ function wrap(text, width) {
   return lines;
 }
 
-export function buildDebriefPdf(module, blocks) {
+export function buildDebriefPdf(module, blocks, { instructorWorksheet = false } = {}) {
   const pages = [];
   const heading = 'Smart NOA | Simulation debrief';
   let commands, y;
@@ -41,6 +41,7 @@ export function buildDebriefPdf(module, blocks) {
     const lines = wrap(value, 520 / (isHeading ? 13 : 10));
     if (!lines.length) return;
     if (isHeading) { space(36); y -= 7; }
+    else if (lines.length <= 5) space(lines.length * 15);
     for (const line of lines) {
       space(15);
       label(line, 44, y, isHeading ? 13 : 10, isHeading);
@@ -55,7 +56,32 @@ export function buildDebriefPdf(module, blocks) {
     commands.push(`0.67 0.72 0.76 RG 105 ${y - 2} m 285 ${y - 2} l S 394 ${y - 2} m 568 ${y - 2} l S`);
     y -= 23;
   }
-  for (const block of blocks) body(block.text, block.heading);
+  for (const block of blocks) {
+    if (!block.monitorRows) { body(block.text, block.heading); continue; }
+    space((block.monitorRows.length + 1) * 16 + 10);
+    const columns = [44, 340, 407, 472];
+    ['Monitor / unit', 'Min', 'Average', 'Max'].forEach((value, i) => label(value, columns[i], y, 10, true));
+    y -= 17;
+    for (const row of block.monitorRows) {
+      const fmt = (value) => Number.isFinite(value) ? value.toFixed(row.id === 'tofRatio' ? 2 : 1) : 'n/a';
+      [`${row.label} (${row.unit})`, fmt(row.min), fmt(row.mean), fmt(row.max)].forEach((value, i) => label(value, columns[i], y, 10));
+      y -= 16;
+    }
+    y -= 7;
+  }
+  if (instructorWorksheet) {
+    space(300);
+    body('Instructor assessment worksheet', true);
+    body('Mark D (demonstrated), C (needs coaching), or N/O (not observed). Use the case timeline to record supporting evidence.');
+    for (const criterion of ['Assessment and plan', 'Readiness and sequence', 'Medication decisions', 'Monitoring and response', 'Handoff and reflection']) {
+      label(criterion, 44, y, 10, true);
+      label('D [ ]    C [ ]    N/O [ ]', 410, y, 10);
+      y -= 16;
+      label('Event / time', 44, y, 9);
+      commands.push(`0.67 0.72 0.76 RG 103 ${y - 3} m 568 ${y - 3} l S`);
+      y -= 25;
+    }
+  }
   space(124);
   body('Reviewer feedback', true);
   for (const prompt of ['What went well', 'What could improve', 'Next step / grade']) {
@@ -88,8 +114,89 @@ export function buildDebriefPdf(module, blocks) {
   return pdf + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 }
 
-export function downloadDebriefPdf(module, patient, root = document.getElementById('main')) {
-  const sections = [];
+const clock = (t) => Number.isFinite(t)
+  ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : 'Time not recorded';
+
+export function briefingBlocks(summary, automaticMode = summary?.automatic) {
+  if (!summary || !Number.isFinite(summary.durationSec)) return [];
+  const high = (summary.alarms ?? []).filter((alarm) => alarm.priority === 'high');
+  const critical = [...new Set(high.map((alarm) => alarm.message ?? alarm.id))];
+  const extra = summary.additionalMedicationActions;
+  const ext = summary.extubation;
+  const fluid = summary.fluids?.crystalloidMl;
+  const blocks = [{ heading: true, text: 'BLUF | Case outcome' },
+    { text: `Simulated duration ${clock(summary.durationSec)}. ${automaticMode?.used && automaticMode.outcome ? `Run outcome: ${automaticMode.outcome}. ` : ''}${Number.isFinite(ext?.tSec) ? `Extubated at ${clock(ext.tSec)} with readiness ${ext.ready ? 'met' : 'unmet'}.` : 'No extubation recorded.'}` },
+    { text: `High-priority alarms: ${high.length}.${critical.length ? ` ${critical.join('; ')}.` : ''} ${Number.isFinite(summary.timeMapBelow65Sec) ? `Time below MAP 65: ${clock(summary.timeMapBelow65Sec)}. ` : ''}Cardiac arrest and blood transfusion are not modeled.` },
+    { text: `Crystalloid: ${Number.isFinite(fluid) ? `${fluid} mL` : 'not recorded'}. ${Array.isArray(extra) ? `${extra.length} medication actions outside the plan${extra.length ? ` (${[...new Set(extra.map((dose) => dose.drugId))].join(', ')})` : ''}.` : 'Medication actions outside the plan are not separately counted in this recording.'}` }];
+  if (summary.monitor?.length) {
+    blocks.push({ heading: true, text: 'Monitor summary' }, { monitorRows: summary.monitor },
+      { text: 'Whole-case, time-weighted averages of available simulated readings. TOFR includes only four-twitch readings. The processed EEG depth index is illustrative and is not a BIS measurement.' });
+  } else {
+    const min = summary.minMap, max = summary.maxMap;
+    blocks.push({ text: `This earlier recording did not capture full-case averages.${Number.isFinite(min) && Number.isFinite(max) ? ` Recorded MAP range: ${Math.round(min)}–${Math.round(max)} mmHg.` : ''}` });
+  }
+  return blocks;
+}
+
+export function workflowBlocks({ plan, planStatus = [], summary, log = [], mar = [], automaticMode } = {}) {
+  const blocks = [];
+  const section = (text) => blocks.push({ text, heading: true });
+  const line = (text) => blocks.push({ text });
+  if (plan?.steps?.length) {
+    section('Anesthesia plan and execution');
+    const results = new Map(planStatus.map((step) => [step.id, step]));
+    for (const step of plan.steps) {
+      const execution = results.get(step.id);
+      const result = execution?.result;
+      const amount = step.amount != null ? `${step.amount} ${step.amountUnit ?? ''}`
+        : step.rate != null ? `${step.rate} ${step.rateUnit ?? ''}` : '';
+      line(`${step.phase} +${clock(step.atSec)} | ${step.drugId} | ${step.kind} ${amount}${step.route ? ` ${step.route}` : ''}${step.overSec ? ` over ${clock(step.overSec)}` : ''} | ${execution?.status ?? 'No execution status recorded'}${Number.isFinite(result?.tSec) ? ` at ${clock(result.tSec)}` : ''}`);
+      const rationale = step.timingRationale;
+      if (step.regimenKey || rationale?.text) line(`Planned use: ${step.regimenKey ?? 'not recorded'}${rationale?.text ? `. ${rationale.text}` : ''}${rationale?.sources?.length ? ` [${rationale.sources.join(', ')}]` : ''}`);
+      else line('Plan rationale not recorded.');
+      for (const reason of [...(result?.reasons ?? []), ...(result?.warnings ?? [])]) line(reason);
+    }
+  }
+  if (summary?.alarms?.length) {
+    section('Alarm history');
+    for (const alarm of summary.alarms) {
+      const started = Number.isFinite(alarm.sinceSec) ? clock(alarm.sinceSec) : Number.isFinite(alarm.tMin) ? `Minute ${alarm.tMin}` : 'Time not recorded';
+      line(`${started} | ${alarm.priority ?? ''} | ${alarm.message ?? alarm.id}${Number.isFinite(alarm.clearedSec) ? ` | Cleared ${clock(alarm.clearedSec)}` : ''}`);
+    }
+  }
+  if (automaticMode?.pauses?.length) {
+    section('Pauses and reasons');
+    for (const pause of automaticMode.pauses) {
+      line(`${clock(pause.tSec)} | Paused by ${pause.by ?? 'simulation'}${Number.isFinite(pause.resumedAtSec) ? ` | Resumed ${clock(pause.resumedAtSec)}` : ''}`);
+      for (const reason of pause.reasons ?? []) line(reason);
+    }
+  }
+  if (mar.length) {
+    section('Medication administration record');
+    for (const entry of mar) {
+      line(`Minute ${entry.tMin} | ${entry.drugId} | ${entry.dose} ${entry.unit ?? ''} ${entry.route ?? ''} | ${entry.kind ?? ''} | ${entry.by ?? 'Initiator not recorded'}`);
+    }
+  }
+  if (summary?.additionalMedicationActions?.length) {
+    section('Medication actions outside the plan');
+    for (const dose of summary.additionalMedicationActions) {
+      const value = dose.amount != null ? `${dose.amount} ${dose.amountUnit ?? ''}` : `${dose.rate} ${dose.rateUnit ?? ''}`;
+      line(`${clock(dose.tSec)} | ${dose.drugId} | ${dose.kind} ${value} | ${dose.source} | ${dose.regimenKey ?? 'Rationale not recorded'}`);
+    }
+  }
+  if (log.length) {
+    section('Complete recorded event log');
+    line('The log includes actions, warnings, and refusals. A reason is shown when recorded by the simulator.');
+    for (const event of log) {
+      const t = Number.isFinite(event.tSec) ? clock(event.tSec) : Number.isFinite(event.tMin) ? `Minute ${event.tMin}` : 'Time not recorded';
+      line(`${t} | ${event.kind ?? 'event'} | ${event.message ?? ''}`);
+    }
+  }
+  return blocks;
+}
+
+export function downloadDebriefPdf(module, patient, root = document.getElementById('main'), workflow) {
+  const sections = briefingBlocks(workflow?.summary, workflow?.automaticMode);
   if (patient) {
     sections.push({ heading: true, text: 'Fictional patient profile' });
     sections.push({ text: `Age ${patient.ageYears} years | Sex ${patient.sex} | Weight ${patient.weightKg} kg | eGFR ${patient.egfr} mL/min/1.73 m2` });
@@ -101,6 +208,7 @@ export function downloadDebriefPdf(module, patient, root = document.getElementBy
     const text = node.matches('tr') ? [...node.cells].map((cell) => cell.textContent.trim()).join(' | ') : node.textContent;
     if (text.trim()) sections.push({ text, heading: node.matches('h2,h3,h4,summary') });
   }
+  sections.push(...workflowBlocks(workflow));
   const title = { periop: 'Perioperative anesthesia', pain: 'Palliative pain management', eol: 'End-of-life care' }[module];
-  downloadText(`smart-noa-${module}-debrief.pdf`, buildDebriefPdf(title, sections), 'application/pdf');
+  downloadText(`smart-noa-${module}-debrief.pdf`, buildDebriefPdf(title, sections, { instructorWorksheet: module === 'periop' }), 'application/pdf');
 }

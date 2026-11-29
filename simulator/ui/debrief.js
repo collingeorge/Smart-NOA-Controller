@@ -64,6 +64,14 @@ export function renderDebrief(ctx, main) {
       h('summary', {}, 'Instructor debrief'),
       build,
       h('p', {}, 'Review the event sequence alongside the modeled monitor response and the linked sources in the timing and readiness sections.'),
+      h('h3', {}, 'Suggested instructor rubric'),
+      h('p', {}, 'For each criterion, record demonstrated, needs coaching, or not observed. Note a timestamp or event and one next step.'),
+      h('ul', { class: 'list list--tight' },
+        h('li', {}, 'Assessment and plan. Explains how the simulated patient’s risks and medication restrictions influenced the plan. Review the patient summary and plan.'),
+        h('li', {}, 'Readiness and sequence. Checks prerequisites and explains any delayed or blocked action. Review the timing and readiness sections and event chronology.'),
+        h('li', {}, 'Medication decisions. Explains what was administered, when, and the reason for any adjustment. Review the medication history and event chronology.'),
+        h('li', {}, 'Monitoring and response. Interprets relevant trends and explains the response to an alarm or unexpected change. Review monitor statistics and alarm events.'),
+        h('li', {}, 'Handoff and reflection. Summarizes the case outcome and identifies one improvement. Review the case summary and end-of-run status.')),
       teachingEvents.length ? h('ol', { class: 'list list--tight' }, teachingEvents.slice(-12).map((e) => h('li', {}, `${fmtClock(e.tSec)} · ${e.message} `, srcTags([...new Set(e.message.match(/\bS\d+\b/g) || [])])))) : h('p', {}, 'No guided decisions, alarms, or interlock events recorded.'),
       learningComparisons.length ? h('section', {},
         h('h3', {}, 'Guided decisions and monitor response'),
@@ -126,7 +134,9 @@ export function renderDebrief(ctx, main) {
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: () => ctx.go(4) }, '← Back to monitor'),
       h('button', { type: 'button', class: 'btn', onclick: () => { ctx.restartSim(); ctx.go(4); } }, 'Run again (same plan)'),
-      h('button', { type: 'button', class: 'btn btn--primary', onclick: () => downloadDebriefPdf('periop', p, main) }, 'Download debrief (PDF)'),
+      h('button', { type: 'button', class: 'btn btn--primary', 'data-debrief-pdf': '', onclick: () => downloadDebriefPdf('periop', p, main, {
+        plan: exportPlan(store.plan), planStatus, summary: s, log: sim.state.log, automaticMode: s.automatic,
+      }) }, 'Download debrief (PDF)'),
       dl));
 }
 

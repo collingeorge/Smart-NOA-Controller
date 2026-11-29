@@ -18,7 +18,6 @@ import { pal, renderPalliative, setPalModule, stop as stopPalliative, renderEthi
 import { PALLIATIVE_CASES } from '../data/palliative.js';
 import { derivePalliative } from '../engine/palliative.js';
 import { decodeCase, downloadText, encodeCase, MAX_CASE_BYTES } from './case-files.js';
-import { downloadDebriefPdf } from './debrief-pdf.js';
 
 const lib = LIB;
 const STEPS = [
@@ -206,7 +205,9 @@ function openCaseFiles(button) {
     ? { module, patient: store.patientInput, plan: exportPlan(store.plan) }
     : palliativeCaseDraft());
   report.onclick = () => {
-    downloadDebriefPdf(module, module === 'periop' ? store.sim?.patient : pal.sim?.patient);
+    const button = document.querySelector('#main [data-debrief-pdf]');
+    if (!button) { status.textContent = 'Open the completed case debrief first.'; return; }
+    button.click();
     status.textContent = 'Debrief PDF downloaded.';
   };
   importButton.onclick = async () => {
@@ -222,7 +223,7 @@ function openCaseFiles(button) {
       if (imported.module === 'periop') {
         const patient = derivePatient(imported.patient, { library: lib });
         const version = store.patientVersion + 1;
-        const steps = stepsFromBuiltPlan({ lib, patient, interlocks: true, patientVersion: version }, imported.plan);
+        const steps = stepsFromBuiltPlan({ lib, patient, interlocks: true, patientVersion: version }, imported.plan, { preserveRates: true });
         store.patientInput = imported.patient;
         store.patientVersion = version;
         store.plan = { ...imported.plan, steps, stepsByMode: { [imported.plan.mode]: steps },
@@ -269,31 +270,30 @@ function drawExtubation(sim, dlg) {
   const unmet = r.criteria.filter((c) => !c.met);
   const sig = JSON.stringify(r.criteria.map((c) => c.met));
   const E = lib.SOURCE_IDS_ENGINE || {};
-  const doIt = (override) => {
+  const doIt = () => {
     const now = sim.extubationReadiness();
     if (JSON.stringify(now.criteria.map((c) => c.met)) !== sig) {
       // Readiness changed since the dialog was drawn: show the current checklist; do not act.
       drawExtubation(sim, dlg);
       announce('Readiness changed — the checklist was updated. Review it and confirm again.', true);
-      const b = body.querySelector('#ext-confirm, #ext-override'); if (b) b.focus();
+      body.querySelector('#ext-confirm')?.focus();
       return;
     }
-    // Shared case actions (engine/case-actions.js); the guided/automatic runner never calls the override.
-    if (override) store.run.overrides.push({ tSec: sim.state.tSec, unmet: now.criteria.filter((c) => !c.met).map((c) => c.label) });
-    const res = override ? CASE_ACTIONS.extubateOverride(sim) : CASE_ACTIONS.extubateFromDialog(sim);
-    if (!res.ok && !override) { drawExtubation(sim, dlg); announce(res.message, true); return; }
-    announce(res.message, !now.ready);
+    const res = CASE_ACTIONS.extubateFromDialog(sim);
+    if (!res.ok) { drawExtubation(sim, dlg); announce(res.message, true); return; }
+    announce(res.message);
     dlg.close();
   };
   fill(body, 
     h('p', {}, `Sim time ${fmtClock(sim.state.tSec)}. TOFR ≥ 0.9 must be confirmed before extubation `, srcTags([E.tofExtubation]), '; other criteria are illustrative simulator rules.'),
     h('ul', { class: 'ready-list ready-list--light' }, r.criteria.map((c) => readinessRow(c))),
     r.ready ? h('p', { class: 'notice' }, 'All readiness criteria are met.')
-      : h('p', { class: 'notice notice--warn', role: 'alert' }, `Not ready: ${unmet.map((c) => c.label).join('; ')}. Extubating now is logged as a decision against the checklist.`),
+      : h('p', { class: 'notice notice--warn', role: 'alert' }, `Extubation is blocked: ${unmet.map((c) => c.label).join('; ')}.`),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, 'Cancel — keep the tube'),
-      r.ready ? h('button', { type: 'button', class: 'btn btn--primary', id: 'ext-confirm', onclick: () => doIt(false) }, 'Extubate')
-        : h('button', { type: 'button', class: 'btn btn--danger', id: 'ext-override', onclick: () => doIt(true) }, 'Extubate anyway (logged)')));
+      r.ready && sim.state.phase === 'emergence'
+        ? h('button', { type: 'button', class: 'btn btn--primary', id: 'ext-confirm', onclick: doIt }, 'Extubate')
+        : null));
 }
 
 // ---------------------------------------------------------------- about + model card

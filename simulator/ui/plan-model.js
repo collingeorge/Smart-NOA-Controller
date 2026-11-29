@@ -6,6 +6,7 @@ import { NOA_CONFIG, SIM_TO_PY_ID, CONTROLLED, PY_RATE_UNITS, aboveCeiling } fro
 import { scalarWeight } from '../engine/patient.js';
 import { MIN_FIO2_WITH_N2O, FLUID_MODEL, LIDOCAINE_RULES, lidocaineLoadingDurationIssue, lidocainePretreatmentIssue, PROPOFOL_MAC_MIN_GIVE_OVER_SEC } from '../engine/sim.js';
 import { selectProphylaxis } from '../engine/prophylaxis.js';
+import { TEACHING_GUARDS, bolusTeachingLimit } from '../engine/teaching-ceilings.js';
 import { overSecFromTiming } from '../data/scenarios.js';
 import { convertAmount, roundSig } from '../engine/units.js';
 import { loadingPairs } from '../engine/timing.js';
@@ -142,19 +143,19 @@ export function refillStep(c, step) {
 }
 
 /** Convert an engine plan (from buildPlan) into editor steps. */
-export function stepsFromBuiltPlan(c, plan) {
+export function stepsFromBuiltPlan(c, plan, { preserveRates = false } = {}) {
   return plan.steps.map((s) => {
     const st = { uid: newUid(), phase: s.phase, atSec: s.atSec || 0, drugId: s.drugId, regimenKey: s.regimenKey || null, kind: s.kind, filledFor: c.patientVersion, addWarnings: [], ...(s.addedBy ? { addedBy: s.addedBy } : {}),
       ...(s.timingRationale ? { timingRationale: s.timingRationale } : {}), ...(isNum(s.beforeEndSec) ? { beforeEndSec: s.beforeEndSec } : {}), ...(s.afterLoadingOf ? { afterLoadingOf: s.afterLoadingOf } : {}) };
-    if (s.kind === 'fluid') return { ...st, fluidId: s.fluidId, rate: s.rate, rateUnit: 'mL/h' };
-    if (s.kind === 'fluid_bolus') return { ...st, fluidId: s.fluidId, amount: s.amount, amountUnit: 'mL' };
-    if (s.kind === 'antibiotic') return { ...st, amount: s.amount, amountUnit: s.amountUnit, addWarnings: recommend(c.patient, 'prophylaxis', s.drugId, c.lib).warnings.slice() };
+    if (s.kind === 'fluid') return { ...st, fluidId: s.fluidId, rate: s.rate, rateUnit: s.rateUnit ?? 'mL/h' };
+    if (s.kind === 'fluid_bolus') return { ...st, fluidId: s.fluidId, amount: s.amount, amountUnit: s.amountUnit ?? 'mL' };
+    if (s.kind === 'antibiotic') return { ...st, amount: s.amount, amountUnit: s.amountUnit, route: s.route || null, addWarnings: recommend(c.patient, 'prophylaxis', s.drugId, c.lib).warnings.slice() };
     if (s.kind === 'bolus') Object.assign(st, { amount: s.amount, amountUnit: s.amountUnit, overSec: s.overSec || null, loading: !!s.loading, route: s.route || null });
     if (s.kind === 'infusion' || s.kind === 'inhaled') Object.assign(st, { rate: s.rate, rateUnit: s.rateUnit, labelDefault: s.rate });
     if (s.kind !== 'stop') {
       const rec = recommend(c.patient, st.regimenKey, st.drugId, c.lib);
       st.addWarnings = rec.warnings.slice();
-      if (s.kind === 'infusion') {
+      if (s.kind === 'infusion' && !preserveRates) {
         const ic = interlockCeiling(getDrugById(c.lib, s.drugId), s.rateUnit, c.patient);
         if (ic && exceedsInterlockCeiling(getDrugById(c.lib, s.drugId), s.rate, s.rateUnit, c.patient) && rec.rate) { st.rate = ic.value; st.prefillNote = interlockNote(rec, ic); }
       }
@@ -169,11 +170,18 @@ export function stepsFromBuiltPlan(c, plan) {
  * fix: { label, apply(step) } quick-fix offered next to an error.
  */
 export function checkStep(c, step, allSteps) {
-  const errors = []; const warnings = []; const info = {};
+  const errors = []; const warnings = [];
   const drug = getDrugById(c.lib, step.drugId);
   if (!drug) return { errors: [{ text: `Unknown drug ${step.drugId}` }], warnings, rec: null };
+  const isFluid = (c.lib.FLUIDS || []).some(({ id }) => id === step.drugId);
+  const isAntibiotic = (c.lib.ANTIBIOTICS || []).some(({ id }) => id === step.drugId);
+  if (isFluid !== isFluidStep(step) || isAntibiotic !== (step.kind === 'antibiotic')) {
+    return { errors: [{ text: `${drug.name}: this administration method does not match the selected item.` }], warnings, rec: null };
+  }
   if (step.atSec === null || !isNum(step.atSec) || step.atSec < 0) errors.push({ text: 'Time offset must be mm:ss or h:mm:ss (e.g. 01:30).' });
   if (isFluidStep(step)) {
+    if (step.kind === 'fluid' && step.rateUnit !== 'mL/h') errors.push({ text: 'Use mL/h for fluid maintenance.' });
+    if (step.kind === 'fluid_bolus' && step.amountUnit !== 'mL') errors.push({ text: 'Use mL for fluid boluses.' });
     if (step.kind === 'fluid' && (!isNum(step.rate) || step.rate < 0 || step.rate > FLUID_MODEL.MAINTENANCE_MAX_ML_H)) errors.push({ text: `Maintenance rate must be 0–${FLUID_MODEL.MAINTENANCE_MAX_ML_H} mL/h (0 stops the infusion).` });
     if (step.kind === 'fluid_bolus' && !FLUID_MODEL.ALLOWED_ML.includes(step.amount)) errors.push({ text: `Fluid bolus must be ${FLUID_MODEL.ALLOWED_ML.join(' or ')} mL.` });
     for (const ci of drug.cautions || []) if (evaluateWhenSafe(ci.when, c.patient)) warnings.push(ci.message);
@@ -181,9 +189,18 @@ export function checkStep(c, step, allSteps) {
   }
   if (step.kind === 'antibiotic') {
     const rec = recommend(c.patient, 'prophylaxis', step.drugId, c.lib);
+    if (step.route && step.route.toUpperCase() !== 'IV') errors.push({ text: `${drug.name}: the simulator supports intravenous prophylaxis only.` });
     if (rec.locked) errors.push({ text: `Locked for this patient: ${rec.lockReasons.join('; ')}` });
     else if (!isNum(step.amount) || step.amount <= 0) errors.push({ text: 'Dose must be a positive number.' });
-    else if (rec.dose && (step.amount < rec.dose.range.min - 1e-9 || step.amount > rec.dose.range.max + 1e-9)) warnings.push(`Dose ${step.amount} ${drug.amountUnit} differs from the guideline dose ${rec.dose.range.min === rec.dose.range.max ? rec.dose.range.min : `${rec.dose.range.min}–${rec.dose.range.max}`} ${rec.dose.unit} for this patient.`);
+    else {
+      try {
+        const amount = convertAmount(step.amount, step.amountUnit || drug.amountUnit, drug.amountUnit);
+        if (!isNum(amount) || amount <= 0) errors.push({ text: 'Dose is unusable after unit conversion.' });
+        else if (!isNum(rec.dose?.range?.max)) errors.push({ text: 'No simulator prophylaxis dose limit is available.' });
+        else if (amount > rec.dose.range.max + 1e-9) errors.push({ text: `${drug.name}: dose exceeds the simulator prophylaxis maximum of ${rec.dose.range.max} ${drug.amountUnit} for this patient.` });
+        else if (amount < rec.dose.range.min - 1e-9) warnings.push(`Dose is below the guideline dose of ${rec.dose.range.min} ${drug.amountUnit} for this patient.`);
+      } catch (e) { errors.push({ text: e.message }); }
+    }
     return { errors, warnings, rec };
   }
   if (step.kind === 'stop') {
@@ -194,41 +211,63 @@ export function checkStep(c, step, allSteps) {
     return { errors, warnings, rec: null };
   }
   const rec = recommend(c.patient, step.regimenKey, step.drugId, c.lib);
-  info.rec = rec;
   if (rec.locked) { errors.push({ text: `Locked for this patient: ${rec.lockReasons.join('; ')}` }); return { errors, warnings, rec }; }
   if (!rec.available) { errors.push({ text: `No sourced ${step.regimenKey} regimen for ${drug.name}. Remove this step.` }); return { errors, warnings, rec }; }
+  const regimen = drug.regimens?.[step.regimenKey];
+  const loading = step.kind === 'bolus' && !!regimen?.loading;
+  if (!regimen || (regimen.kind !== step.kind && !loading) || (step.loading && !loading)) {
+    errors.push({ text: `${drug.name}: select a regimen that supports this administration method.` });
+    return { errors, warnings, rec };
+  }
   const limits = interpretCeilings(drug, c.patient).filter((L) => !L.route || L.route === (step.route || rec.route || 'IV'));
   // Surgery-timing runtime rules (e.g. ketorolac) shown at plan time for the phases they concern.
   for (const r of drug.runtimeRules || []) if (Array.isArray(r.planPhases) && r.planPhases.includes(step.phase)) warnings.push(r.message);
   if (step.drugId === 'lidocaine') { const w = lidocaineOverlapWarning(c, allSteps); if (w) warnings.push(w); }
   if (step.kind === 'infusion') { const w = loadingOverlapWarning(step, allSteps, drug); if (w) warnings.push(w); }
   if (step.kind === 'bolus') {
+    const routes = drug.bolusRoutes?.length ? drug.bolusRoutes : ['IV'];
+    if (step.route && !routes.includes(step.route.toUpperCase())) errors.push({ text: `${drug.name}: this bolus route is unsupported.` });
+    let amount = null;
     if (!isNum(step.amount) || step.amount <= 0) errors.push({ text: 'Dose must be a positive number.' });
     else {
-      const d = step.loading ? rec.loading : rec.dose;
-      if (d && isNum(d.range.min) && isNum(d.range.max) && (step.amount < d.range.min - 1e-9 || step.amount > d.range.max + 1e-9)) warnings.push(`Dose ${step.amount} ${drug.amountUnit} is outside the sourced range ${d.range.min}–${d.range.max} ${d.unit}.`);
+      const d = loading ? rec.loading : rec.dose;
+      try {
+        amount = convertAmount(step.amount, step.amountUnit || drug.amountUnit, drug.amountUnit);
+        if (!isNum(amount) || amount <= 0) errors.push({ text: 'Dose is unusable after unit conversion.' });
+        else if (d && amount > d.range.max + 1e-9) errors.push({ text: `${drug.name}: dose exceeds the simulator maximum of ${d.range.max} ${d.unit} for this regimen.` });
+        else if (d && amount < d.range.min - 1e-9) warnings.push(`Dose is below the sourced range ${d.range.min}–${d.range.max} ${d.unit}.`);
+      } catch (e) { errors.push({ text: e.message }); }
       for (const L of limits) {
-        if (L.type === 'bolus' && step.amount > L.absolute + 1e-9) errors.push({ text: `Blocked: single dose above ${L.label} (${roundSig(L.absolute)} ${drug.amountUnit} for this patient).`, fix: { label: `Use ${roundSig(L.absolute)} ${drug.amountUnit}`, apply: (s) => { s.amount = roundSig(L.absolute); } } });
+        if (L.type === 'bolus' && amount > L.absolute + 1e-9) errors.push({ text: `Blocked: single dose above ${L.label} (${roundSig(L.absolute)} ${drug.amountUnit} for this patient).`, fix: { label: `Use ${roundSig(L.absolute)} ${drug.amountUnit}`, apply: (s) => { s.amount = roundSig(L.absolute); s.amountUnit = drug.amountUnit; } } });
         if (L.type === 'cumulative') {
-          const total = allSteps.filter((s) => s.drugId === step.drugId && s.kind === 'bolus' && isNum(s.amount)).reduce((a, s) => a + s.amount, 0); // boluses only (also correct for 'cumulative boluses' limits)
+          const total = allSteps.filter((s) => s.drugId === step.drugId && s.kind === 'bolus' && isNum(s.amount) && s.amount > 0).reduce((sum, s) => {
+            try { return sum + convertAmount(s.amount, s.amountUnit || drug.amountUnit, drug.amountUnit); }
+            catch { return sum; } // The invalid step reports its own unit error.
+          }, 0);
           if (total > L.absolute + 1e-9) errors.push({ text: `Blocked: planned total ${roundSig(total)} ${drug.amountUnit} exceeds ${L.label} (${roundSig(L.absolute)} ${drug.amountUnit} for this patient${L.daily ? '; daily limit applied to the session' : ''}).` });
         }
       }
+      // Simulator teaching ceiling (engine/teaching-ceilings.js): a planned step is never confirmed, so a plan whose
+      // bolus total is above the guard would be refused at run time. Block it here instead (29 Nov 2026).
+      const route = (step.route || 'IV').toUpperCase();
+      const tg = TEACHING_GUARDS.find((g) => g.drugId === step.drugId && g.routes.includes(route));
+      const tgLimit = tg && isNum(amount) && amount > 0 ? bolusTeachingLimit(tg, drug, (key) => recommend(c.patient, key, step.drugId, c.lib)) : null;
+      if (tgLimit !== null && isNum(tgLimit)) {
+        const total = allSteps.filter((s) => s.drugId === step.drugId && s.kind === 'bolus' && (s.route || 'IV').toUpperCase() === route && isNum(s.amount) && s.amount > 0).reduce((sum, s) => {
+          try { return sum + convertAmount(s.amount, s.amountUnit || drug.amountUnit, drug.amountUnit); }
+          catch { return sum; } // The invalid step reports its own unit error.
+        }, 0);
+        if (total > tgLimit + 1e-9) errors.push({ text: `Blocked: planned ${tg.label} total ${roundSig(total)} ${drug.amountUnit} exceeds the simulator teaching ceiling of ${roundSig(tgLimit)} ${drug.amountUnit} for this patient${tg.factor ? ` (${tg.value} ${tg.unit})` : ''}. This is a teaching guard, not a clinical limit; planned doses never pass it. Give any further dose manually during the run, where it needs your explicit confirmation.` });
+      }
     }
     // IV lidocaine analgesic loading: planned total ≤ 1.5 mg/kg IBW per case (S1; one allowance per case is a simulator convention).
-    if (step.drugId === 'lidocaine' && isNum(step.amount) && step.amount > 0) {
-      try {
-        const amount = convertAmount(step.amount, step.amountUnit || drug.amountUnit, drug.amountUnit);
-        if (!isNum(amount) || amount <= 0) errors.push({ text: 'Lidocaine dose is unusable after unit conversion.' });
-        else if (step.regimenKey === LIDOCAINE_RULES.PRETREATMENT_REGIMEN) {
-          const issue = lidocainePretreatmentIssue(drug, amount);
-          if (issue) errors.push({ text: issue });
-          if (step.overSec) errors.push({ text: 'Lidocaine pretreatment is an IV injection before propofol in this exercise [S11].' });
-          if (allSteps.filter((s) => s.drugId === 'lidocaine' && s.kind === 'bolus' && s.regimenKey === LIDOCAINE_RULES.PRETREATMENT_REGIMEN).length > 1) {
-            errors.push({ text: 'Simulator rule: only one lidocaine pretreatment is allowed per case [S11].' });
-          }
-        }
-      } catch (e) { errors.push({ text: e.message }); }
+    if (step.drugId === 'lidocaine' && step.regimenKey === LIDOCAINE_RULES.PRETREATMENT_REGIMEN && isNum(amount) && amount > 0) {
+      const issue = lidocainePretreatmentIssue(drug, amount);
+      if (issue) errors.push({ text: issue });
+      if (step.overSec) errors.push({ text: 'Lidocaine pretreatment is an IV injection before propofol in this exercise [S11].' });
+      if (allSteps.some((s) => s !== step && s.drugId === 'lidocaine' && s.kind === 'bolus' && s.regimenKey === LIDOCAINE_RULES.PRETREATMENT_REGIMEN)) {
+        errors.push({ text: 'Simulator rule: only one lidocaine pretreatment is allowed per case [S11].' });
+      }
     }
     if (step.drugId === 'lidocaine' && step.regimenKey !== LIDOCAINE_RULES.PRETREATMENT_REGIMEN) {
       const issue = lidocaineLoadingDurationIssue(step.overSec);
@@ -254,7 +293,10 @@ export function checkStep(c, step, allSteps) {
     if (!isNum(step.rate) || step.rate < 0) errors.push({ text: 'Rate must be zero or a positive number.' });
     else if (rec.rate) {
       const r = rec.rate.range;
-      if (isNum(r.min) && isNum(r.max) && (step.rate < r.min - 1e-9 || step.rate > r.max + 1e-9)) warnings.push(`${step.rate} ${step.rateUnit} is outside the sourced range ${r.min}–${r.max} ${rec.rate.unit}.`);
+      const rate = step.rateUnit === rec.rate.unit ? step.rate : convertRateSafe(step.rate, step.rateUnit, rec.rate.unit, rateWeightFor(drug, c.patient));
+      if (!isNum(rate)) errors.push({ text: `${drug.name}: use a rate unit compatible with ${rec.rate.unit}.` });
+      else if (rate > r.max + 1e-9) errors.push({ text: `${drug.name}: rate exceeds the simulator maximum of ${r.max} ${rec.rate.unit} for this regimen.` });
+      else if (rate > 0 && rate < r.min - 1e-9) warnings.push(`Rate is below the sourced range ${r.min}–${r.max} ${rec.rate.unit}.`);
       for (const L of limits) {
         if (L.type === 'rate' && step.kind === 'infusion') {
           const cap = convertRateSafe(L.value, L.rateUnit, step.rateUnit, L.weightKg ?? rateWeightFor(drug, c.patient));
@@ -265,7 +307,6 @@ export function checkStep(c, step, allSteps) {
       if (step.kind === 'infusion') {
         const ic = interlockCeiling(drug, step.rateUnit, c.patient);
         if (ic) {
-          info.interlockCeiling = ic;
           if (exceedsInterlockCeiling(drug, step.rate, step.rateUnit, c.patient)) errors.push({ text: `Blocked in every mode: above the Smart NOA simulation ceiling ${ic.pyValue} ${ic.pyUnit} (config.yaml). Label range ${rec.rate.range.min ?? 0}–${rec.rate.range.max} ${rec.rate.unit}.`, fix: { label: `Use ceiling ${ic.value}`, apply: (s) => { s.rate = ic.value; s.prefillNote = interlockNote(rec, ic); } } });
         }
       }
@@ -326,7 +367,7 @@ export function exportPlan(plan) {
       if (s.kind === 'infusion' || s.kind === 'inhaled') Object.assign(o, { rate: s.rate, rateUnit: s.rateUnit });
       if (s.kind === 'fluid') Object.assign(o, { fluidId: s.fluidId, rate: s.rate, rateUnit: 'mL/h' });
       if (s.kind === 'fluid_bolus') Object.assign(o, { fluidId: s.fluidId, amount: s.amount, amountUnit: 'mL' });
-      if (s.kind === 'antibiotic') Object.assign(o, { amount: s.amount, amountUnit: s.amountUnit });
+      if (s.kind === 'antibiotic') Object.assign(o, { amount: s.amount, amountUnit: s.amountUnit, ...(s.route ? { route: s.route } : {}) });
       steps.push(o);
     }
   }

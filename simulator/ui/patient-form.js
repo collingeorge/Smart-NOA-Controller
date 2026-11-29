@@ -115,6 +115,15 @@ export function renderPatient(ctx, main) {
   const exSel = h('select', { id: 'pf-example', class: 'input' },
     h('option', { value: '' }, 'Choose a fictional example…'),
     EXAMPLE_PATIENTS.map((e) => h('option', { value: e.id, selected: store.exampleId === e.id }, e.label)));
+  const objective = h('p', { class: 'hint', 'aria-live': 'polite' });
+  const showObjective = () => {
+    objective.textContent = EXAMPLE_PATIENTS.find(({ id }) => id === exSel.value)?.objective || '';
+    objective.hidden = !objective.textContent;
+  };
+  showObjective();
+  exSel.setAttribute('aria-describedby', 'pf-case-objective');
+  objective.id = 'pf-case-objective';
+  exSel.addEventListener('change', showObjective);
   const exBtn = h('button', { type: 'button', class: 'btn', id: 'pf-load-example' }, 'Load example case');
   exBtn.addEventListener('click', () => {
     if (!exSel.value) { exSel.focus(); announce('Choose an example first.'); return; }
@@ -203,9 +212,21 @@ export function renderPatient(ctx, main) {
     h('section', { class: 'card card--accent' },
       h('h3', {}, 'Load an example case'),
       h('p', { class: 'muted' }, 'Loads a fictional patient and the matching example plan (doses are filled from the drug library at load time).'),
-      h('p', {}, 'Guided case: identify which agents are locked out for a fictional adult susceptible to malignant hyperthermia, then explain the plan.'),
+      h('h3', {}, 'Guided practice'),
+      h('p', {}, 'Use a fictional adult case to practice selecting a plan, recognizing medication lockouts, and explaining your decisions.'),
+      h('ul', { class: 'list list--tight' },
+        h('li', {}, 'Identify the patient’s malignant hyperthermia susceptibility and explain how it changes the medication options.'),
+        h('li', {}, 'Use the monitor and airway cues to decide when the next action is available.'),
+        h('li', {}, 'Use the debrief timeline to explain one decision and what changed afterward.')),
       guided,
-      h('div', { class: 'inline-form' }, h('label', { for: 'pf-example', class: 'label' }, 'Example case'), exSel, exBtn)),
+      h('details', {},
+        h('summary', {}, 'Monitor glossary'),
+        h('dl', {},
+          h('dt', {}, 'MAP'), h('dd', {}, 'Mean arterial pressure. The monitor reports it in mmHg.'),
+          h('dt', {}, 'BIS-style index'), h('dd', {}, 'A simulated processed-EEG index that helps you discuss changes in anesthetic depth. Compare it with the airway and other monitor findings.'),
+          h('dt', {}, 'TOF and TOFR'), h('dd', {}, 'Train-of-four count and ratio. They describe the simulated response to nerve stimulation and help you follow neuromuscular block and recovery.'))),
+      h('div', { class: 'inline-form' }, h('label', { for: 'pf-example', class: 'label' }, 'Example case'), exSel, exBtn),
+      objective),
     form);
   updatePreview();
   refreshErrors();
