@@ -529,6 +529,9 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       s = await gate(page, 'Intubate (secure airway)');
       assert.ok(s.v.tofCount <= 1 && s.v.depthIndex <= 60, `intubating conditions when enabled: ${JSON.stringify(s.v)}`);
       s = await lite(page);
+      assert.equal(s.auto.current.id, 'confirm_tube', 'tube confirmation by exhaled CO2 comes next (07o)');
+      await gate(page, 'Confirm simulated exhaled CO₂');
+      s = await lite(page);
       assert.equal(s.auto.current.id, 'start_maintenance');
       s = await adv(page, 60);
       assert.equal(s.phase, 'induction', 'maintenance waits for the clinician');
@@ -621,8 +624,8 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       const s = await autoStatus(page);
       const ids = s.history.map((x) => x.id);
       assert.ok(ids.includes('secure_airway'), 'the shown gate was approved');
-      assert.ok(!ids.includes('start_maintenance'), `the next gate was NOT approved by the second click: ${ids.join(',')}`);
-      assert.equal(s.current.id, 'start_maintenance'); assert.equal(s.phase, 'induction');
+      assert.ok(!ids.includes('confirm_tube') && !ids.includes('start_maintenance'), `the next gate was NOT approved by the second click: ${ids.join(',')}`);
+      assert.equal(s.current.id, 'confirm_tube'); assert.equal(s.phase, 'induction');
     });
 
     await t.test('extubation dialog pauses the clock and re-checks readiness at confirm', async () => {
@@ -727,7 +730,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.equal(await page.getAttribute('#pl-timing [data-check="antibiotic_window"]', 'data-status'), 'warn');
       await page.click('#pl-continue'); await page.waitForSelector('#mon-play');
       await page.click('#auto-guided');
-      await gate(page, 'Transfer to OR'); await gate(page, 'Approve & start induction'); await gate(page, 'Intubate (secure airway)'); await gate(page, 'Enter maintenance mode');
+      await gate(page, 'Transfer to OR'); await gate(page, 'Approve & start induction'); await gate(page, 'Intubate (secure airway)'); await gate(page, 'Confirm simulated exhaled CO₂'); await gate(page, 'Enter maintenance mode');
       await advanceUntil(page, (s) => s.auto.current && s.auto.current.id === 'start_surgery', { maxSec: 60, label: 'pre-incision gate' });
       await page.waitForSelector('#auto-checklist:not([hidden])'); await page.waitForSelector('#auto-abx-give:not([hidden])');
       assert.equal(await page.getAttribute('#auto-checklist-items [data-item="antibiotic"]', 'data-met'), 'false');
@@ -901,7 +904,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.click('#adv-accept');
       log = (await simLog(page)).map((e) => e.message);
-      assert.ok(log.some((m) => /^ADVISORY accepted by the clinician: ADV-1 — (Phenylephrine 40 mcg|Ephedrine 5 mg) IV bolus \(clinician-approved\)/.test(m)));
+      assert.ok(log.some((m) => /^ADVISORY accepted by the clinician: ADV-\d+ — (Phenylephrine 40 mcg|Ephedrine 5 mg) IV bolus \(clinician-approved\)/.test(m)));
       assert.ok(log.some((m) => /^(Phenylephrine 40 mcg|Ephedrine 5 mg) bolus/.test(m)), 'bolus given through the engine');
       assert.match(await page.textContent('#adv'), /Reassess|recovering|MAP/);
       // wait for the next suggestion (after the repeat interval, haemorrhage continues) and dismiss it
