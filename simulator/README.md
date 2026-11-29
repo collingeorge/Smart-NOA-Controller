@@ -89,6 +89,7 @@ The illustrative depth model reads about 34–39 at label-default maintenance do
 
 - **Allergy and renal conventions.** A documented dexamethasone allergy is a LOCK by **simulator convention** (a safe default; the current label's only contraindication is systemic fungal infections [S30]). Acetaminophen at eGFR ≤ 30 gives a WARNING (label: use caution in severe renal impairment, creatinine clearance ≤ 30 mL/min [S16]; using eGFR as the stand-in for creatinine clearance is a simulator convention). Ketorolac below eGFR 30 is a LOCK (threshold from `config.yaml` [S35]; the label says "advanced renal impairment").
 - **No sourced regimen, no dose (05r).** A command for a drug and kind with no sourced regimen — e.g. a bolus of sevoflurane, desflurane, isoflurane or nitrous oxide, or an infusion of a bolus-only drug — is refused cleanly ("no sourced bolus for an inhaled agent", "no sourced <kind> regimen for <drug>") and nothing is given. The UI never offers these; the check is for robustness (`tests/no-regimen-05r.test.mjs`).
+- **Repeat-dose teaching guards (29 Nov 2026).** Every bolus agent without a label cumulative maximum now has one (`engine/teaching-ceilings.js`, `bolusTeachingLimit`): a multiple of the largest single bolus or loading dose the simulator allows that patient — 2 × for propofol, etomidate, ketamine, dexmedetomidine loading, midazolam, fentanyl, rocuronium and succinylcholine; 1 × (one dose per case) for dexamethasone and ondansetron; 10 × for naloxone increments. A dose above a guard is refused until the clinician confirms it (one dose, logged); guided and automatic modes never confirm. The plan check blocks Run when planned boluses exceed a guard, so an imported case file cannot schedule them. These are simulator conventions, not clinical limits; the midazolam value matches the label ("a total dose greater than 5 mg is not usually necessary"). Background and tests: `AUDIT_2026-11.md` (29 Nov) and `tests/repeat-dose-guards-2026-11.test.mjs`.
 - The safety-design write-up for the whole interlock and dose-rule layer, with diagrams generated from the engine configuration, is [`../SAFETY_DESIGN.md`](../SAFETY_DESIGN.md).
 
 ## Palliative pain management and end-of-life care modules
@@ -148,6 +149,7 @@ npm run test:ui
 #   SMOKE_SKIP=1 skips it explicitly when Playwright is not installed; otherwise a missing Playwright FAILS.
 
 # emergency-rescue stress matrix: full run (about 40 s on 4 cores), regenerates EMERGENCY_STRESS.md
+#   (29 Nov 2026: the driver predates later engine gates and currently stops with an error; see AUDIT_2026-11.md)
 node tools/emergency-stress-report.mjs
 
 # lint (dev dependencies only: eslint 9, @eslint/js 9, globals — `npm install` in simulator/;
