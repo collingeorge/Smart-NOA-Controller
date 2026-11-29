@@ -462,7 +462,8 @@ function rubricCard(module) {
     h('ul', { class: 'list list--tight' }, sheet.criteria.map((c, i) => h('li', {}, `${c}. ${text[i]}`))));
 }
 
-// ----------------------------------------------------------------------------- step 4: debrieffunction stepDebrief(box) {
+// ----------------------------------------------------------------------------- step 4: debrief
+function stepDebrief(box) {
   const sim = pal.sim; const sm = sim.summary();
   const g = sm.documentation;
   const dl = h('button', { type: 'button', class: 'btn btn--primary', id: 'pal-download' }, 'Download session (JSON)');
