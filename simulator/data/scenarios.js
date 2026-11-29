@@ -120,6 +120,26 @@ export const EXAMPLE_PATIENTS = [
   },
 ];
 
+const assessmentCases = [
+  {
+    id: 'prophylaxis_allergy', label: 'Antibiotic allergy and prophylaxis (fictional)',
+    base: 'healthy_adult', planId: 'ga_healthy',
+    changes: { allergies: ['beta_lactam_severe'] },
+    objective: 'Explain how the recorded allergy changes the prophylaxis plan and use the debrief to locate the dose and incision timing.',
+  },
+  {
+    id: 'difficult_airway_osa', label: 'OSA and difficult airway assessment (fictional)',
+    base: 'obese_osa', planId: 'mac_obese_osa',
+    changes: { airway: { ...normalAirway, mallampati: 4, difficultHistory: true, limitedNeck: true } },
+    objective: 'Identify the recorded airway risks, follow oxygenation and ventilation during sedation, and explain one monitor change in the debrief.',
+  },
+];
+for (const exercise of assessmentCases) {
+  const base = EXAMPLE_PATIENTS.find(({ id }) => id === exercise.base);
+  const { id, label, objective } = exercise;
+  EXAMPLE_PATIENTS.push({ id, label, objective, patient: { ...base.patient, ...exercise.changes } });
+}
+
 // ---------------------------------------------------------------------------
 // Example plan templates. Each step names a drug + regimen; buildPlan() fills the
 // amount/rate from recommend(). `dial:'mac1'` selects a vaporizer setting of 1.0 ×
@@ -198,7 +218,13 @@ export function exampleTimingRationales(plan) {
   });
 }
 
-export const EXAMPLE_PLANS = EXAMPLE_PLANS_RAW.map((p) => { const why = exampleTimingRationales(p); return Object.freeze({ ...p, steps: p.steps.map((s, i) => (s.timingRationale ? s : { ...s, timingRationale: why[i] })) }); });
+const assessmentPlans = assessmentCases.map((exercise) => ({
+  ...EXAMPLE_PLANS_RAW.find(({ id }) => id === exercise.planId),
+  id: exercise.id,
+  patientId: exercise.id,
+  label: exercise.label,
+}));
+export const EXAMPLE_PLANS = [...EXAMPLE_PLANS_RAW, ...assessmentPlans].map((p) => { const why = exampleTimingRationales(p); return Object.freeze({ ...p, steps: p.steps.map((s, i) => (s.timingRationale ? s : { ...s, timingRationale: why[i] })) }); });
 
 /**
  * buildPlan(template, patientDerived[, library][, options]) -> { plan, skipped:[{drugId, reason}] }
