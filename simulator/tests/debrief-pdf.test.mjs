@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildDebriefPdf, workflowBlocks } from '../ui/debrief-pdf.js';
+import { buildDebriefPdf, workflowBlocks, WORKSHEETS } from '../ui/debrief-pdf.js';
 
 test('instructor workflow records plan execution, alarm clearing, and the complete event trail', () => {
   const blocks = workflowBlocks({
@@ -36,4 +36,18 @@ test('debrief PDF has valid byte offsets, multiple pages, and reviewer feedback'
   for (const [index, entry] of entries.entries()) {
     assert.ok(pdf.slice(Number(entry.slice(0, 10))).startsWith(`${index + 1} 0 obj`));
   }
+});
+
+test('the debrief PDF of each module carries its own five-criterion instructor worksheet (29 Nov 2026)', () => {
+  for (const [module, title] of [['periop', 'Perioperative anesthesia'], ['pain', 'Palliative pain management'], ['eol', 'End-of-life care']]) {
+    const sheet = WORKSHEETS[module];
+    assert.equal(sheet.criteria.length, 5, module);
+    const pdf = buildDebriefPdf(title, [{ text: 'Case summary.' }], { instructorWorksheet: sheet });
+    assert.match(pdf, /Instructor assessment worksheet/, module);
+    for (const criterion of sheet.criteria) assert.ok(pdf.includes(criterion), `: ${criterion}`);
+    assert.equal((pdf.match(/D \[ \]\s+C \[ \]\s+N\/O \[ \]/g) || []).length, 5, module);
+    assert.equal((pdf.match(/Event \/ time/g) || []).length, 5, module);
+  }
+  assert.ok(WORKSHEETS.pain.criteria.every((c) => !WORKSHEETS.periop.criteria.includes(c)), 'palliative criteria are module-specific');
+  assert.ok(!/Instructor assessment worksheet/.test(buildDebriefPdf('x', [{ text: 'y' }])), 'no worksheet unless requested');
 });
