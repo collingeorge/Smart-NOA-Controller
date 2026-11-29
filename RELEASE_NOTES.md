@@ -56,3 +56,4 @@ An adversarial simulation of 34 scenarios found software defects that contradict
 - Fixed: the emergency stress driver and report handle the newer engine gates again (1,812 runs, 0 safety violations, 0 exceptions; set-up refusals listed separately). `simulator/EMERGENCY_STRESS.md` regenerated.
 - Added: a suggested instructor rubric on the palliative debrief screens; the palliative debrief PDF now includes the medication record and event log.
 - Added: GitHub Actions workflow `simulator-tests.yml` (regression suite, documentation checks and the browser smoke test on every push).
+- Fixed: the browser smoke test (`simulator/tests/ui.smoke.mjs`) follows the current induction, airway and incision sequence and now runs in CI: 37 of 37 pass on GitHub Actions. Added a syntax check of every browser module (384 tests in the suite).
