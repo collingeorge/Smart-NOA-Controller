@@ -53,3 +53,6 @@ An adversarial simulation of 34 scenarios found software defects that contradict
 - Open: the Playwright browser smoke test was not run on the audit machine; the emergency stress driver predates later engine gates and needs updating before `EMERGENCY_STRESS.md` can be regenerated.
 - Added: the palliative pain management and end-of-life care debrief PDFs now include an instructor assessment worksheet with five module-specific criteria (the perioperative PDF already had one). Tests: 383 passing.
 - Checked by hand on the live site: full guided cases, debrief PDFs, dose guards, import and export with real files, and both palliative modules (details in `simulator/AUDIT_2026-11.md`).
+- Fixed: the emergency stress driver and report handle the newer engine gates again (1,812 runs, 0 safety violations, 0 exceptions; set-up refusals listed separately). `simulator/EMERGENCY_STRESS.md` regenerated.
+- Added: a suggested instructor rubric on the palliative debrief screens; the palliative debrief PDF now includes the medication record and event log.
+- Added: GitHub Actions workflow `simulator-tests.yml` (regression suite, documentation checks and the browser smoke test on every push).
