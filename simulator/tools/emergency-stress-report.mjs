@@ -62,7 +62,12 @@ const fmtT = (s) => (s === null || s === undefined ? '—' : s === Infinity ? 'n
 const pct = (x) => `${Math.round(x * 100)} %`;
 const n0 = (x) => (x === null || x === undefined || !Number.isFinite(x) ? '—' : String(Math.round(x)));
 
-function renderReport(D, records) {
+function renderReport(D, allRecords) {
+  // Runs the engine stopped before the emergency (a safety refusal during set-up: no incision at MAP < 60, no
+  // intubation before adequate depth and block, no procedure for the hemorrhage) have no vitals window; they count
+  // in the size and safety tables and are listed separately (29 Nov 2026).
+  const notReached = allRecords.filter((r) => !r.metrics);
+  const records = allRecords.filter((r) => r.metrics);
   const L = [];
   const matrix = records.filter((r) => !r.combo && !r.variant);
   const light = records.filter((r) => r.variant === 'lightened');
@@ -75,19 +80,20 @@ function renderReport(D, records) {
   L.push('Question: do the rescue interventions the engine offers work in its scripted emergencies across extreme fictional patients, and do the safety rules hold in every run, including deliberately abusive dosing?', '');
 
   // ---- size
-  const viol = records.filter((r) => !r.ok);
+  const viol = allRecords.filter((r) => !r.ok);
   L.push('## Matrix size', '');
   L.push('| block | runs | definition |', '|---|---|---|');
-  L.push(`| main matrix | ${matrix.length} | ${D.EMERGENCIES.length} emergencies × ${D.STRESS_PATIENTS.length} patients × arms (control, rescue, aggressive; + rescue_im for anaphylaxis) × ${D.TIMINGS.length} onset times × ${D.SEEDS.length} seeds |`);
-  L.push(`| light-anaesthesia "lightened" variant | ${light.length} | light_anesthesia_stimulus with the maintenance hypnotic at the bottom of its label range, ${D.STRESS_PATIENTS.length} patients × 3 arms × early × ${D.SEEDS.length} seeds |`);
-  L.push(`| fault / hold combinations | ${combos.length} | rescue arm, seed 1, early onset: emergency + MAP sensor fault, + HR sensor fault, + SpO2 probe off, during a latched hold, and in automatic mode with "Continue with hold latched" (laryngospasm: fault combinations only) |`);
-  L.push(`| **total** | **${records.length}** | |`, '');
+  L.push(`| main matrix | ${allRecords.filter((r) => !r.combo && !r.variant).length} | ${D.EMERGENCIES.length} emergencies × ${D.STRESS_PATIENTS.length} patients × arms (control, rescue, aggressive; + rescue_im for anaphylaxis) × ${D.TIMINGS.length} onset times × ${D.SEEDS.length} seeds |`);
+  L.push(`| light-anaesthesia "lightened" variant | ${allRecords.filter((r) => r.variant === 'lightened').length} | light_anesthesia_stimulus with the maintenance hypnotic at the bottom of its label range, ${D.STRESS_PATIENTS.length} patients × 3 arms × early × ${D.SEEDS.length} seeds |`);
+  L.push(`| fault / hold combinations | ${allRecords.filter((r) => r.combo).length} | rescue arm, seed 1, early onset: emergency + MAP sensor fault, + HR sensor fault, + SpO2 probe off, during a latched hold, and in automatic mode with "Continue with hold latched" (laryngospasm: fault combinations only) |`);
+  L.push(`| of which stopped by the engine before the emergency (set-up refusal; no vitals window) | ${notReached.length} | listed under "Runs stopped before the emergency" |`);
+  L.push(`| **total** | **${allRecords.length}** | |`, '');
 
   // ---- safety
   L.push('## Safety assertions (every run, including the aggressive arm)', '');
-  const count = (f) => records.filter(f).length;
-  const allFlags = records.flatMap((r) => r.doseFlags || []);
-  const allRef = records.flatMap((r) => r.refusals || []);
+  const count = (f) => allRecords.filter(f).length;
+  const allFlags = allRecords.flatMap((r) => r.doseFlags || []);
+  const allRef = allRecords.flatMap((r) => r.refusals || []);
   L.push('| assertion | result |', '|---|---|');
   L.push(`| no exception | ${count((r) => r.exception) === 0 ? 'PASS' : 'FAIL'} (${count((r) => r.exception)} runs with an exception) |`);
   L.push(`| no NaN / Infinity in vitals (NaN only on a faulted sensor channel; internal PaO2/PaCO2/SaO2 and drug states finite) | ${viol.some((r) => r.violations.some((v) => /NaN|Infinity|not finite|internal/.test(v))) ? 'FAIL' : 'PASS'} |`);
@@ -108,6 +114,14 @@ function renderReport(D, records) {
   L.push(`| fault / hold combinations: rescue path available (FiO2, fluids, rescue bolus accepted during the fault or hold), held infusions cannot restart | ${combos.every((r) => r.ok) ? 'PASS' : 'FAIL'} (${combos.length} runs) |`);
   L.push(`| **runs with any violation** | **${viol.length}** |`, '');
   if (viol.length) { L.push('Violations:', ''); for (const r of viol.slice(0, 40)) L.push(`- \`${r.id}\`: ${r.violations.slice(0, 3).join('; ')}`); L.push(''); }
+  if (notReached.length) {
+    L.push('## Runs stopped before the emergency', '');
+    L.push('In these runs the engine refused a set-up step, so the emergency was never started and there is no vitals window. Each refusal is the intended safety behaviour, not a violation.', '');
+    L.push('| set-up refusal | runs | patients |', '|---|---|---|');
+    const why = (r) => (r.preIncisionRefusal ? `incision refused: ${r.preIncisionRefusal.alarm}` : r.preIntubationRefusal ? 'intubation refused: depth or block not adequate' : r.setupNotReached ? `not reached: ${r.setupNotReached.reason}` : 'other');
+    for (const [k, v] of tally(notReached.map(why))) L.push(`| ${k} | ${v} | ${[...new Set(notReached.filter((r) => why(r) === k).map((r) => r.patientId))].join(', ')} |`);
+    L.push('');
+  }
 
   const refByKind = tally(allRef);
   L.push('Refusals by drug and reason (numbers masked as #):', '', '| refusal | count |', '|---|---|');
