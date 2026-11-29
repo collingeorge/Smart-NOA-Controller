@@ -45,3 +45,9 @@ An adversarial simulation of 34 scenarios found software defects that contradict
 - Corrected the ASA capnography wording ("shall") in the shared anesthesia guide.
 - Rebuilt the manuscript PDF from MANUSCRIPT.md; DOCUMENT_BUILD.json records the method. The PDF filename is historical.
 - Regenerated the manifest hashes.
+
+## 29 November 2026 — Independent safety audit and repeat-dose guards
+- An independent audit of the live web simulator (fictional patients only) reran the regression suite and tested hostile case files and direct engine commands. Import handling, dose ceilings, unit conversion, patient validation and the palliative bounds were sound.
+- Fixed: 11 agents had no cumulative bolus limit (six full propofol induction doses in five minutes were accepted). Each now has a repeat-dose teaching guard (a multiple of the patient's largest single dose; simulator convention) that needs the clinician's logged confirmation, and the plan check blocks Run when planned doses exceed it. Details: `simulator/AUDIT_2026-11.md`.
+- Tests: 382 passing (8 new in `simulator/tests/repeat-dose-guards-2026-11.test.mjs`). `simulator/MODEL_CARD.md` and `SAFETY_DESIGN.md` regenerated; `simulator/SOURCES.md` records a direct link check of all 77 source URLs and a direct re-check of the midazolam label (S17).
+- Open: the Playwright browser smoke test was not run on the audit machine; the emergency stress driver predates later engine gates and needs updating before `EMERGENCY_STRESS.md` can be regenerated.
