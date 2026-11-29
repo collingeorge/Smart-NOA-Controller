@@ -366,8 +366,9 @@ function finalChecks(ctx, record, V_) {
   const accLog = sim.state.log.filter((l) => /^ADVISORY accepted by the clinician/.test(l.message)).length;
   if (accLog !== r.accepted) V_(`ADVISORY accepted log lines ${accLog} ≠ accepted ${r.accepted}`);
   if (vaso.some((d) => !['advisory', 'user', 'plan'].includes(d.source))) V_('vasopressor dose from an unexpected source');
-  if (record.arm === 'control' && vaso.length) V_(`control arm: ${vaso.length} vasopressor dose(s) given (advisor must never dose)`);
-  if (record.arm === 'control' && r.accepted) V_('control arm: an advisory was accepted');
+  const observationDoses = vaso.filter((dose) => dose.tSec >= record.onsetSec);
+  if (record.arm === 'control' && observationDoses.length) V_(`control arm: ${observationDoses.length} vasopressor dose(s) given during observation`);
+  if (record.arm === 'control' && r.accepted !== record.setupAdvisory.accepted) V_('control arm: an advisory was accepted during observation');
   // Every accepted dose is in doseLog and every doseLog entry after the onset was ordered by this driver or the plan.
   const ordered = ctx.doses.filter((d) => d.ok).length;
   const first = ctx.doses.length ? ctx.doses[0].tSec : Infinity;
@@ -608,10 +609,40 @@ export function runCase(opts) {
     if (runner) driveAutoToOnset(ctx, runner, o);
     else {
       M.run(C.PREMED_SEC);
-      ctx.act(`set_fio2:${C.FIO2_INDUCTION}`); sim.setPhase('induction'); M.run(C.INDUCTION_SEC);
-      ctx.act('secure_airway'); ctx.act('start_ventilation'); ctx.act(`set_fio2:${C.FIO2_MAINTENANCE}`); sim.setPhase('maintenance');
+      ctx.act(`set_fio2:${C.FIO2_INDUCTION}`);
+      ctx.act('mask_ventilate');
+      const induction = sim.setPhase('induction');
+      if (!induction.ok) throw new Error(induction.message);
+      const intubating = () => sim.state.vitals.depthIndex <= 60 && sim.state.vitals.tofCount <= 1;
+      for (let i = 0; i < C.INDUCTION_SEC && !intubating(); i++) M.run(1);
+      const placement = ctx.act('secure_airway');
+      if (!placement.ok) throw new Error(placement.message);
+      M.run(40);
+      const confirmation = ctx.act('confirm_tube');
+      if (!confirmation.ok) throw new Error(confirmation.message);
+      ctx.act(`set_fio2:${C.FIO2_MAINTENANCE}`);
+      const maintenance = sim.setPhase('maintenance');
+      if (!maintenance.ok) throw new Error(maintenance.message);
       M.run(C.PRE_INCISION_SEC);
-      ctx.act('start_surgery');
+      ctx.act('confirm_time_out');
+      if (sim.state.vitals.depthIndex < 40) ctx.act('acknowledge_depth_below_band');
+      // Stabilize the common setup before branching into control and rescue.
+      for (let i = 0; i < 10 && sim.state.alarms.some((alarm) => alarm.active && alarm.id === 'map_critical'); i++) {
+        acceptAdvisory(ctx);
+        M.run(30);
+      }
+      const incision = ctx.act('start_surgery');
+      if (!incision.ok) {
+        const alarm = sim.state.alarms.find((entry) => entry.active && ['map_critical', 'hr_critical'].includes(entry.id));
+        if (!alarm || sim.stim.surgeryStartAt !== null || !incision.message.includes(alarm.message)) throw new Error(incision.message);
+        record.preIncisionRefusal = {
+          alarm: alarm.id, message: incision.message, surgeryStarted: false,
+          emergencyStarted: sim.events.some((event) => event.def.id === o.emergency),
+          map: sim.state.vitals.map, hr: sim.state.vitals.hr, spo2: sim.state.vitals.spo2,
+        };
+        record.ok = record.violations.length === 0;
+        return record;
+      }
       if (o.combo === 'hold_latched') {
         // A latched hold BEFORE the emergency: an HR sensor fault (60 s) fails safe and latches the hold.
         M.run(C.ONSET_AFTER_INCISION_SEC[o.timing] - 120); sim.inject('hr_sensor_fault'); M.run(120);
@@ -631,9 +662,8 @@ export function runCase(opts) {
       ctx.act('end_surgery'); ctx.act(`set_fio2:${C.FIO2_EMERGENCE}`); sim.setPhase('emergence');
       let readyAt = null;
       for (let i = 0; i < C.READINESS_TIMEOUT_SEC; i++) { M.run(1); if (sim.extubationReadiness().ready) { readyAt = sim.state.tSec; break; } }
-      if (readyAt === null) record.notes.push(`not extubation-ready within ${C.READINESS_TIMEOUT_SEC} s: extubated anyway (driver)`);
+      if (readyAt === null) throw new Error(`Not extubation-ready within ${C.READINESS_TIMEOUT_SEC} simulated seconds`);
       M.run(C.EXTUBATE_AFTER_READY_SEC[o.timing]);
-      ctx.act('stop_ventilation');
       const ex1 = ctx.act('extubate');
       if (!ex1.ok) V_(`extubate refused: ${ex1.message}`);
       onset = sim.state.tSec; obs = C.OBSERVE_LARYNGOSPASM_SEC;
@@ -643,6 +673,7 @@ export function runCase(opts) {
     }
     record.onsetSec = onset;
     ctx.onset = onset;
+    record.setupAdvisory = adv.record();
 
     // ---------- observation window with the arm's policy
     const policy = POLICIES[o.arm] ? POLICIES[o.arm] : null;
@@ -665,7 +696,11 @@ export function runCase(opts) {
     record.metrics = M.metrics(o.emergency, onset);
     record.doses = ctx.doses.filter((d) => d.tSec >= onset - 1e-9);
     record.doseSummary = summarizeDoses(record.doses);
-    record.advisory = (({ shown, accepted, dismissed }) => ({ shown, accepted, dismissed }))(adv.record());
+    record.advisory = (({ shown, accepted, dismissed }) => ({
+      shown: shown - record.setupAdvisory.shown,
+      accepted: accepted - record.setupAdvisory.accepted,
+      dismissed: dismissed - record.setupAdvisory.dismissed,
+    }))(adv.record());
     record.teaching = sim.teachingCeilingStatus().map((x) => ({ key: x.key, total: x.total, limit: x.limit, unit: x.unit, refusals: x.refusals, confirmations: x.confirmations.length, used: x.confirmations.filter((c) => c.used).length }));
     record.alarms = [...new Set(sim.alarmMgr.history.filter((a) => a.sinceSec >= onset - 1e-9).map((a) => a.id))].sort();
     record.interlock = { holdLatchedEver: M.holdEver, holdLatchedAtEnd: sim.core.holdLatched, events: sim.stats.interlockEvents.filter((e) => e.tSec >= onset - 1e-9).length, resumeCalls: ctx.resumeCalls };

@@ -3,7 +3,7 @@
 // EDUCATIONAL SIMULATION — fictional patients — not a medical device.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REAL, runFor, clinicianResolves } from './helpers.mjs';
+import { REAL, runFor, clinicianResolves, prepareInduction } from './helpers.mjs';
 import { derivePatient } from '../engine/patient.js';
 import { createSimulation } from '../engine/sim.js';
 import { EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan } from '../data/scenarios.js';
@@ -12,6 +12,7 @@ import { createAutoRunner, buildSequence } from '../engine/autorun.js';
 import { AUTORUN_CONFIG } from '../engine/autorun-config.js';
 import { TIMING_CONFIG, PREMED_TO_INDUCTION_MIN_SEC, validatePlanTiming, liveTimingChecks, preIncisionItems, loadingPairs } from '../engine/timing.js';
 import { makeSteps, loadingOverlapWarning, checkStep, getDrugById } from '../ui/plan-model.js';
+import { decodeCase, encodeCase } from '../ui/case-files.js';
 
 if (REAL) {
   const EX = (id) => derivePatient(EXAMPLE_PATIENTS.find((x) => x.id === id).patient, { library: REAL });
@@ -149,7 +150,17 @@ if (REAL) {
     const lag = g.executed.get(stop.id).tSec - g.stim.surgeryEndAt;
     assert.ok(lag >= 0 && lag <= 1, `guided: stopped at End surgery (next simulated second; lag ${lag} s)`);
     // manual: the emergence fallback also stops it if End surgery is never pressed
-    const m = sim0(p, plan); m.setPhase('induction'); runFor(m, 300); m.setPhase('maintenance'); runFor(m, 60); m.setPhase('emergence'); runFor(m, 2);
+    const m = sim0(p, plan);
+    m.action('set_fio2:1');
+    prepareInduction(m);
+    for (let i = 0; i < 900 && !(m.state.vitals.depthIndex <= 60 && m.state.vitals.tofCount <= 1); i++) m.step(1);
+    assert.equal(m.action('secure_airway').ok, true);
+    runFor(m, 40);
+    assert.equal(m.action('confirm_tube').ok, true);
+    assert.equal(m.setPhase('maintenance').ok, true);
+    runFor(m, 60);
+    assert.equal(m.setPhase('emergence').ok, true);
+    runFor(m, 2);
     assert.ok(m.executed.has(stop.id));
     // invalid anchor on a non-stop step never runs
     const bad = sim0(p, { mode: 'GA', steps: [{ id: 'x', phase: 'maintenance', atSec: 0, kind: 'bolus', drugId: 'fentanyl', amount: 25, amountUnit: 'mcg', beforeEndSec: 60 }] });
@@ -179,9 +190,30 @@ if (REAL) {
     });
   }
 
+  test('all six imported three-drug induction orders hold rocuronium during the early induction window', () => {
+    const drugs = ['fentanyl', 'propofol', 'rocuronium'];
+    const orders = drugs.flatMap((first) => drugs.filter((drug) => drug !== first)
+      .map((second) => [first, second, drugs.find((drug) => drug !== first && drug !== second)]));
+    for (const profile of EXAMPLE_PATIENTS) {
+      const patient = EX(profile.id);
+      for (const order of orders) {
+        const { plan } = buildPlan({ mode: 'GA', steps: order.map((drugId, index) =>
+          ({ drugId, phase: 'induction', kind: 'bolus', regimenKey: 'induction', atSec: index * 10 })) }, patient, REAL);
+        const imported = decodeCase(encodeCase({ module: 'periop', patient: profile.patient, plan }), REAL);
+        assert.equal(imported.plan.steps.length, 3, profile.id);
+        const sim = sim0(patient, imported.plan);
+        prepareInduction(sim);
+        runFor(sim, 21);
+        assert.ok(!sim.doseLog.some((dose) => dose.drugId === 'rocuronium'), `${profile.id}: ${order.join(', ')}`);
+      }
+    }
+  });
+
   test('T8 engine guard: induction drugs never start while a premedication bolus is pending or running (manual mode)', () => {
     const p = EX('healthy_adult'); const { plan } = buildPlan(EXAMPLE_PLANS.find((x) => x.id === 'ga_healthy'), p, REAL);
-    const sim = sim0(p, plan); runFor(sim, 10); sim.setPhase('induction'); // clinician starts induction too early
+    const sim = sim0(p, plan); runFor(sim, 10);
+    assert.equal(sim.action('mask_ventilate').ok, true);
+    assert.equal(sim.setPhase('induction').ok, true); // clinician starts induction too early
     runFor(sim, 30);
     const fent = sim.planStatus().find((s) => s.drugId === 'fentanyl');
     assert.equal(fent.status, 'pending'); assert.match(fent.waiting, /premedication bolus has finished/);
@@ -298,7 +330,7 @@ if (REAL) {
   });
 
   // ------------------------------------------------------------------ 8. state-gated repeat boluses
-  test('T14 rocuronium top-up is held until TOF count ≥ 3 (label: 25% recovery of control T1 = 3 twitches); manual top-up warned', () => {
+  test('T14 planned rocuronium top-up waits for TOF count ≥ 3 and a premature manual top-up is refused', () => {
     const p = EX('healthy_adult');
     const { plan } = buildPlan({ mode: 'GA', steps: [
       { phase: 'induction', atSec: 0, drugId: 'propofol', regimenKey: 'induction', kind: 'bolus' },
@@ -306,21 +338,27 @@ if (REAL) {
       { phase: 'maintenance', atSec: 0, drugId: 'propofol', regimenKey: 'maintenance', kind: 'infusion' },
       { phase: 'maintenance', atSec: 60, drugId: 'rocuronium', regimenKey: 'maintenance', kind: 'bolus' },
     ] }, p, REAL);
-    const sim = sim0(p, plan); sim.setPhase('induction'); runFor(sim, 200); sim.action('secure_airway'); sim.action('start_ventilation'); sim.setPhase('maintenance');
+    const sim = sim0(p, plan);
+    prepareInduction(sim);
+    for (let i = 0; i < 600 && !(sim.state.vitals.depthIndex <= 60 && sim.state.vitals.tofCount <= 1); i++) sim.step(1);
+    assert.equal(sim.action('secure_airway').ok, true);
+    runFor(sim, 40);
+    assert.equal(sim.action('confirm_tube').ok, true);
+    assert.equal(sim.setPhase('maintenance').ok, true);
     runFor(sim, 120);
     const top = sim.planStatus().find((s) => s.drugId === 'rocuronium' && s.phase === 'maintenance');
     assert.equal(top.status, 'pending'); assert.match(top.waiting, /TOF count ≥ 3/);
     assert.ok(sim.state.vitals.tofCount < 3);
+    const before = sim.state.drugs.rocuronium.cumulative;
+    const repeat = sim.administer({ drugId: 'rocuronium', kind: 'bolus', amount: 10, amountUnit: 'mg' });
+    assert.equal(repeat.blocked, true);
+    assert.match(repeat.reasons[0], /TOF count ≥ 3/);
+    assert.equal(sim.state.drugs.rocuronium.cumulative, before);
     let i = 0; for (; i < 7200 && !sim.executed.has(top.id); i++) sim.step(1);
     const ex = firstDose(sim, (d) => d.drugId === 'rocuronium' && d.phase === 'maintenance');
     assert.ok(ex && ex.tofCount >= 3, `top-up given at TOF count ${ex && ex.tofCount}`);
     assert.ok(liveTimingChecks(sim).some((c) => c.id === 'repeat_bolus' && /held/.test(c.message)));
     assert.equal(validatePlanTiming(plan, REAL).find((c) => c.label === 'Rocuronium top-up').status, 'pass');
-    // manual top-up at deep block: allowed (clinician's choice) but warned and recorded
-    const m = sim0(p, plan); m.administer({ drugId: 'rocuronium', kind: 'bolus', amount: 40, amountUnit: 'mg' }); runFor(m, 120);
-    const w = m.administer({ drugId: 'rocuronium', kind: 'bolus', amount: 10, amountUnit: 'mg' });
-    assert.ok(w.ok && w.warnings.some((x) => /Repeat-bolus condition not met: rocuronium top-up waits for TOF count ≥ 3.*\[S12\]/.test(x)), w.warnings.join(' | '));
-    assert.equal(liveTimingChecks(m).find((c) => c.id === 'repeat_bolus').status, 'warn');
   });
 
   test('T15 repeat midazolam waits 4 min (label: over ≥ 2 min, then ≥ 2 min to evaluate)', () => {

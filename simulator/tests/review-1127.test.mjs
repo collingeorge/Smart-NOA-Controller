@@ -7,7 +7,7 @@ import { derivePatient } from '../engine/patient.js';
 import { recommend } from '../engine/dosing.js';
 import { EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan } from '../data/scenarios.js';
 import { checkStep } from '../ui/plan-model.js';
-import { REAL, basePatient, runFor } from './helpers.mjs';
+import { REAL, basePatient, runFor, prepareInduction } from './helpers.mjs';
 
 const skip = !REAL && 'default library not available';
 const EX = (id) => derivePatient(EXAMPLE_PATIENTS.find((p) => p.id === id).patient, { library: REAL });
@@ -16,7 +16,7 @@ const macSim = (pat) => { const tpl = EXAMPLE_PLANS.find((p) => p.id === 'mac_ob
 test('propofol in MAC: elderly / ASA III–IV patients get no rapid bolus; given over ≥ 3 min it is accepted', { skip }, () => {
   assert.equal(PROPOFOL_MAC_MIN_GIVE_OVER_SEC, 180);
   for (const id of ['elderly_cad_ckd', 'obese_osa']) {
-    const sim = macSim(EX(id)); runFor(sim, 1);
+    const sim = macSim(EX(id)); assert.equal(sim.setPhase('sedation').ok, true); runFor(sim, 1);
     assert.equal(sim.plan.mode, 'MAC');
     for (const overSec of [undefined, 0, 60, 179]) {
       const r = sim.administer({ drugId: 'propofol', kind: 'bolus', amount: 20, amountUnit: 'mg', overSec });
@@ -28,9 +28,10 @@ test('propofol in MAC: elderly / ASA III–IV patients get no rapid bolus; given
 
 test('propofol: the MAC rule leaves GA induction and low-risk MAC patients unchanged', { skip }, () => {
   const ga = createSimulation({ patient: EX('elderly_cad_ckd'), library: REAL, seed: 1 }); runFor(ga, 1);
+  prepareInduction(ga);
   assert.notEqual(ga.plan.mode, 'MAC');
   assert.ok(ga.administer({ drugId: 'propofol', kind: 'bolus', amount: 20, amountUnit: 'mg' }).ok, 'GA: titrated induction push allowed');
-  const low = macSim(EX('healthy_adult')); runFor(low, 1);
+  const low = macSim(EX('healthy_adult')); assert.equal(low.setPhase('sedation').ok, true); runFor(low, 1);
   assert.ok(low.administer({ drugId: 'propofol', kind: 'bolus', amount: 20, amountUnit: 'mg' }).ok, 'ASA I adult in MAC: label prefers slow, but does not prohibit');
 });
 

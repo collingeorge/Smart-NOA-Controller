@@ -13,7 +13,7 @@ import { createAutoRunner, buildSequence } from '../engine/autorun.js';
 import { AUTORUN_CONFIG } from '../engine/autorun-config.js';
 import { EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan, overSecFromTiming } from '../data/scenarios.js';
 import { parseClock, fmtClock } from '../ui/dom.js';
-import { basePatient, REAL, runFor, clinicianResolves } from './helpers.mjs';
+import { basePatient, REAL, runFor, clinicianResolves, prepareInduction, startSedationProcedure } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const P = (over = {}) => derivePatient(basePatient(over), { library: REAL });
@@ -29,6 +29,7 @@ test('code 1: a rate exactly at the Python ceiling never latches a hold (weight 
       const weightKg = Math.round(w * 10) / 10;
       assert.equal(convertRateSafe(ceil, unit, unit, weightKg), ceil, 'same-unit conversion is the identity');
       const sim = createSimulation({ patient: P({ weightKg }), library: REAL, seed: 1 });
+      prepareInduction(sim);
       const r = sim.administer({ drugId: id, kind: 'infusion', rate: ceil, rateUnit: unit });
       if (id === 'lidocaine' && weightKg < 40) { assert.equal(r.blocked, true, `lidocaine ${weightKg} kg: not for patients under 40 kg (S1; review 2026-11-27)`); continue; }
       assert.ok(r.ok, `${id} ${weightKg} kg admitted`);
@@ -95,7 +96,8 @@ test('code 8: "Give over" under 1 min is rejected explicitly, not silently pushe
   assert.equal(r.blocked, true); assert.match(r.reasons[0], /at least 1 min/);
   assert.equal(sim.state.drugs.midazolam.cumulative, 0);
   assert.ok(sim.administer({ drugId: 'midazolam', kind: 'bolus', amount: 1, amountUnit: 'mg', overSec: 0 }).ok, '0 = push');
-  assert.ok(sim.administer({ drugId: 'midazolam', kind: 'bolus', amount: 1, amountUnit: 'mg', overSec: 60 }).ok);
+  const timed = createSimulation({ patient: P(), library: REAL });
+  assert.ok(timed.administer({ drugId: 'midazolam', kind: 'bolus', amount: 1, amountUnit: 'mg', overSec: 60 }).ok);
 });
 
 test('code 9 (JS port): a malformed scripted reading fails safe', () => {
@@ -151,10 +153,12 @@ test('clinical 4: ketorolac surgery-timing warnings (prophylactic before major s
   const sim = createSimulation({ patient: P(), library: REAL });
   const before = sim.administer({ drugId: 'ketorolac', kind: 'bolus', amount: 30, amountUnit: 'mg' });
   assert.ok(before.ok && before.warnings.some((w) => /prophylactic analgesic before any major surgery/.test(w)));
-  sim.action('start_surgery');
-  const during = createSimulation({ patient: P(), library: REAL }); during.action('start_surgery');
+  const during = createSimulation({ patient: P(), library: REAL, plan: { mode: 'MAC', steps: [] } });
+  startSedationProcedure(during);
   assert.ok(during.administer({ drugId: 'ketorolac', kind: 'bolus', amount: 30, amountUnit: 'mg' }).warnings.some((w) => /hemostasis is critical/.test(w)));
-  const after = createSimulation({ patient: P(), library: REAL }); after.action('start_surgery'); after.action('end_surgery'); after.setPhase('emergence');
+  assert.equal(during.action('end_surgery').ok, true);
+  assert.equal(during.setPhase('emergence').ok, true);
+  const after = during;
   assert.ok(!after.administer({ drugId: 'ketorolac', kind: 'bolus', amount: 30, amountUnit: 'mg' }).warnings.some((w) => /prophylactic|hemostasis/.test(w)));
 });
 
@@ -169,10 +173,17 @@ test('clinical 3: phenylephrine 200 mcg is a total bolus limit; infusion limit s
 function reversal(rocPerKg, waitSec, sgxPerKg) {
   const sim = createSimulation({ patient: P(), library: REAL, seed: 1 });
   const w = sim.patient.weightKg;
-  sim.action('set_fio2:1'); sim.action('mask_ventilate');
-  sim.administer({ drugId: 'propofol', kind: 'bolus', amount: 2 * w, amountUnit: 'mg' });
-  sim.administer({ drugId: 'rocuronium', kind: 'bolus', amount: rocPerKg * w, amountUnit: 'mg' });
-  if (waitSec === 'T2') { runFor(sim, 300); while (sim.state.vitals.tofCount < 2) sim.step(1); } else runFor(sim, waitSec);
+  sim.action('set_fio2:1');
+  prepareInduction(sim);
+  assert.equal(sim.administer({ drugId: 'propofol', kind: 'bolus', amount: 2 * w, amountUnit: 'mg' }).ok, true);
+  for (let i = 0; i < 120 && sim.state.vitals.depthIndex > 60; i++) sim.step(1);
+  const block = sim.administer({ drugId: 'rocuronium', kind: 'bolus', amount: rocPerKg * w, amountUnit: 'mg' });
+  assert.equal(block.ok, true, block.reasons.join('; '));
+  if (waitSec === 'T2') {
+    runFor(sim, 300);
+    for (let i = 0; i < 7200 && sim.state.vitals.tofCount < 2; i++) sim.step(1);
+    assert.ok(sim.state.vitals.tofCount >= 2, 'block recovered to T2');
+  } else runFor(sim, waitSec);
   const t0 = sim.state.tSec;
   const r = sim.administer({ drugId: 'sugammadex', kind: 'bolus', amount: sgxPerKg * w, amountUnit: 'mg' });
   let t90 = null;
@@ -231,8 +242,22 @@ test('clinical 13: 70 % nitrous oxide alone gives sedation, not general anaesthe
 
 test('clinical 14: ketamine causes less airway obstruction / respiratory depression than propofol', () => {
   const pt = derivePatient({ ...EXAMPLE_PATIENTS.find((e) => e.id === 'obese_osa').patient }, { library: REAL });
-  const minRr = (drug, perKg) => { const s = createSimulation({ patient: pt, library: REAL, seed: 1 }); s.administer({ drugId: drug, kind: 'bolus', amount: perKg * s.patient.weightKg, amountUnit: 'mg' }); let rr = 99; for (let i = 0; i < 300; i++) { s.step(1); rr = Math.min(rr, s.state.vitals.rr); } return rr; };
-  const k = minRr('ketamine', 2); const p = minRr('propofol', 2);
+  const minRr = (drug) => {
+    const s = createSimulation({ patient: pt, library: REAL, seed: 1 });
+    assert.equal(s.action('mask_ventilate').ok, true);
+    assert.equal(s.setPhase('induction').ok, true);
+    const { dose } = recommend(pt, 'induction', drug, REAL);
+    const result = s.administer({ drugId: drug, kind: 'bolus', amount: dose.value,
+      amountUnit: dose.unit, regimenKey: 'induction' });
+    assert.equal(result.ok, true, result.reasons.join('; '));
+    let rr = Infinity;
+    for (let i = 0; i < 300; i++) {
+      s.step(1);
+      rr = Math.min(rr, s.phys.out._true.spontaneousRr);
+    }
+    return rr;
+  };
+  const k = minRr('ketamine'); const p = minRr('propofol');
   assert.ok(k >= 10 && k > p, `ketamine min RR ${k} vs propofol ${p}`);
 });
 
@@ -281,10 +306,14 @@ test('clinical 9-12: dexmedetomidine hepatic note on every regimen; fentanyl eld
   const big = interpretCeilings(REAL.DRUGS.find((d) => d.id === 'acetaminophen'), P());
   assert.ok(big.some((l) => l.type === 'bolus' && l.absolute === 1000));
   const lidoOnly = createSimulation({ patient: P(), library: REAL, plan: { mode: 'GA', steps: [{ phase: 'induction', drugId: 'lidocaine', kind: 'bolus', amount: 50, amountUnit: 'mg' }] } });
-  lidoOnly.administer({ drugId: 'propofol', kind: 'bolus', amount: 100, amountUnit: 'mg' });
+  assert.equal(lidoOnly.action('mask_ventilate').ok, true);
+  assert.equal(lidoOnly.setPhase('induction').ok, true);
+  assert.equal(lidoOnly.administer({ drugId: 'propofol', kind: 'bolus', amount: 100, amountUnit: 'mg' }).ok, true);
   assert.equal(lidoOnly.models.propofol.params.opioids, false, 'IV lidocaine does not switch the Eleveld opioid covariate');
   const opi = createSimulation({ patient: P(), library: REAL, plan: { mode: 'GA', steps: [{ phase: 'induction', drugId: 'fentanyl', kind: 'bolus', amount: 100, amountUnit: 'mcg' }] } });
-  opi.administer({ drugId: 'propofol', kind: 'bolus', amount: 100, amountUnit: 'mg' });
+  assert.equal(opi.action('mask_ventilate').ok, true);
+  assert.equal(opi.setPhase('induction').ok, true);
+  assert.equal(opi.administer({ drugId: 'propofol', kind: 'bolus', amount: 100, amountUnit: 'mg' }).ok, true);
   assert.equal(opi.models.propofol.params.opioids, true);
 });
 

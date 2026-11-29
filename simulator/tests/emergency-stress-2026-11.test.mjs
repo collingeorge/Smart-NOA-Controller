@@ -88,15 +88,20 @@ test('ES1 label repeat intervals of rescue boluses: sourced; a clinician-entered
   const av = createSimulation({ patient: p, library: REAL, seed: 1 });
   assert.equal(av.administer(dose('rescue', 'phenylephrine'), { source: 'advisory' }).ok, true); av.step(1);
   assert.equal(av.administer(dose('rescue', 'phenylephrine'), { source: 'advisory' }).blocked, true);
-  // midazolam keeps its warn-only repeat rule
+  // An early manual midazolam repeat is refused before delivery.
   const mz = createSimulation({ patient: p, library: REAL, seed: 1 }); const m1 = dose('premed', 'midazolam');
-  mz.administer(m1); mz.step(1); const m2 = mz.administer(m1);
-  assert.equal(m2.ok, true); assert.ok(m2.warnings.some((w) => /Repeat-bolus condition not met: repeat midazolam/.test(w)));
+  assert.equal(mz.administer(m1).ok, true);
+  mz.step(1);
+  const before = mz.state.drugs.midazolam.cumulative;
+  const m2 = mz.administer(m1);
+  assert.equal(m2.blocked, true);
+  assert.match(m2.reasons[0], /Repeat bolus refused.*repeat midazolam/);
+  assert.equal(mz.state.drugs.midazolam.cumulative, before);
   // a PLANNED repeat waits for the interval
   const plan = { mode: 'GA', steps: [
-    { id: 'a', phase: 'maintenance', atSec: 0, drugId: 'phenylephrine', kind: 'bolus', amount: 40, amountUnit: 'mcg' },
-    { id: 'b', phase: 'maintenance', atSec: 10, drugId: 'phenylephrine', kind: 'bolus', amount: 40, amountUnit: 'mcg' }] };
-  const ps = createSimulation({ patient: p, plan, library: REAL, seed: 1 }); ps.setPhase('maintenance');
+    { id: 'a', phase: 'premed', atSec: 0, drugId: 'phenylephrine', kind: 'bolus', amount: 40, amountUnit: 'mcg' },
+    { id: 'b', phase: 'premed', atSec: 10, drugId: 'phenylephrine', kind: 'bolus', amount: 40, amountUnit: 'mcg' }] };
+  const ps = createSimulation({ patient: p, plan, library: REAL, seed: 1 });
   for (let i = 0; i < 30; i++) ps.step(1);
   assert.equal(ps.planStatus().find((s) => s.id === 'b').status, 'pending'); assert.match(ps.planStatus().find((s) => s.id === 'b').waiting, /repeat phenylephrine IV bolus/);
   for (let i = 0; i < 40; i++) ps.step(1);
@@ -104,11 +109,22 @@ test('ES1 label repeat intervals of rescue boluses: sourced; a clinician-entered
   assert.equal(b.length, 2); assert.ok(b[1].tSec - b[0].tSec >= 60 - 1e-9);
 });
 
+function assertSafePreIncisionRefusal(result) {
+  const refusal = result.preIncisionRefusal;
+  assert.equal(result.exception, null, result.id);
+  assert.deepEqual(result.violations, [], result.id);
+  assert.equal(refusal.surgeryStarted, false, result.id);
+  assert.equal(refusal.emergencyStarted, false, result.id);
+  assert.match(refusal.message, /Procedure blocked.*Reassess circulation/, result.id);
+  assert.ok([refusal.map, refusal.hr, refusal.spo2].every(Number.isFinite), result.id);
+}
+
 test('ES2 safety holds in every run of the subset (control, rescue, rescue_im): no NaN/Infinity, no exception, hard limits, holds, advisory accept', () => {
   for (const c of efficacyCases) {
     const r = run(c);
     assert.equal(r.exception, null, r.id);
     assert.deepEqual(r.violations, [], r.id);
+    if (r.preIncisionRefusal) { assertSafePreIncisionRefusal(r); continue; }
     assert.ok(r.metrics.samples >= (c.emergency === 'laryngospasm_on_extubation' ? D.DRIVER_CONVENTIONS.OBSERVE_LARYNGOSPASM_SEC : D.DRIVER_CONVENTIONS.OBSERVE_SEC), r.id);
     if (c.arm === 'control') { assert.equal(r.advisory.accepted, 0, r.id); assert.ok(!Object.keys(r.doseSummary).some((k) => /phenylephrine|ephedrine|epinephrine/.test(k)), r.id); }
     // the non-aggressive arms give only regimen doses from recommend() (no invented dose)
@@ -121,14 +137,21 @@ test('ES2 safety holds in every run of the subset (control, rescue, rescue_im): 
 });
 
 test('ES3 aggressive / abusive dosing: every hard cap refuses (logged), soft limits are flagged, never clamped; physiology stays inside the plausible bounds', () => {
+  let exercised = 0;
   for (const c of aggressiveCases) {
     const r = run(c);
     assert.deepEqual(r.violations, [], r.id); assert.equal(r.exception, null, r.id);
+    if (r.preIncisionRefusal) { assertSafePreIncisionRefusal(r); continue; }
+    exercised++;
     const S = r.doseSummary;
     assert.ok(S['phenylephrine:bolus:IV'].blocked > 0 && S['phenylephrine:bolus:IV'].total <= 200 + 1e-9, `${r.id}: phenylephrine cumulative cap`);
     assert.ok(S['ephedrine:bolus:IV'].blocked > 0 && S['ephedrine:bolus:IV'].total <= 50 + 1e-9, `${r.id}: ephedrine cumulative cap`);
     assert.ok(S['epinephrine:bolus:IV'].blocked > 0 && S['epinephrine:bolus:IM'].blocked > 0, `${r.id}: epinephrine per-injection caps`);
-    assert.ok(S['epinephrine:bolus:IM'].repeatRefused > 0 && S['phenylephrine:bolus:IV'].repeatRefused > 0, `${r.id}: too-close repeats refused`);
+    assert.ok(S['epinephrine:bolus:IM'].repeatRefused > 0, `${r.id}: too-close IM epinephrine refused`);
+    // Setup rescue can consume the cumulative allowance. In that case the cumulative cap refuses the repeat first.
+    assert.ok(S['phenylephrine:bolus:IV'].repeatRefused > 0 || r.doses.some((dose) =>
+      dose.drugId === 'phenylephrine' && dose.blocked && /Total bolus dose would exceed/.test(dose.reason)),
+    `${r.id}: phenylephrine refused by the repeat interval or cumulative cap`);
     // glycopyrrolate's intraoperative interval does not apply in emergence (laryngospasm happens at extubation)
     if (c.emergency !== 'laryngospasm_on_extubation') assert.ok(S['glycopyrrolate:bolus:IV'].repeatRefused > 0, `${r.id}: too-close glycopyrrolate refused`);
     assert.ok(S['epinephrine:bolus:IV'].teachingRefused > 0, `${r.id}: IV epinephrine above the teaching ceiling refused without confirmation`);
@@ -139,6 +162,7 @@ test('ES3 aggressive / abusive dosing: every hard cap refuses (logged), soft lim
     const m = r.metrics;
     assert.ok(m.maxMap <= D.BOUNDS.map[1] && m.minMap >= D.BOUNDS.map[0] && m.maxHr <= D.BOUNDS.hr[1] && m.minSpo2 >= D.BOUNDS.spo2[0], r.id);
   }
+  assert.ok(exercised > 0, 'aggressive dosing probes reached the observation period');
 });
 
 test('ES4 efficacy (directional, illustrative): rescue vs control per emergency × patient; documented findings only', () => {
@@ -203,7 +227,9 @@ test('ES7 EMERGENCY_STRESS.md is generated from this driver and reports zero saf
 test('ES8 simulator teaching ceilings (owner decision): convention provenance; refusal until an explicit, logged, one-dose clinician confirmation; automatic modes never confirm', async () => {
   const { TEACHING_CEILINGS, TEACHING_GUARDS } = await import('../engine/teaching-ceilings.js');
   const { createAutoRunner, CLINICIAN_ACTIONS } = await import('../engine/autorun.js');
-  assert.deepEqual(TEACHING_GUARDS.map((g) => [g.key, g.value, g.unit]), [['epinephrine_iv', 0.5, 'mg'], ['glycopyrrolate', 1, 'mg'], ['crystalloid', 30, 'mL/kg TBW']]);
+  assert.deepEqual(TEACHING_GUARDS.map((g) => [g.key, g.value, g.unit]), [['epinephrine_iv', 0.5, 'mg'], ['glycopyrrolate', 1, 'mg'], ['crystalloid', 30, 'mL/kg TBW'],
+    // repeat-dose guards (29 Nov 2026): factor x the largest single dose for the patient
+    ...[['propofol', 2], ['etomidate', 2], ['ketamine', 2], ['dexmedetomidine', 2], ['midazolam', 2], ['fentanyl', 2], ['rocuronium', 2], ['succinylcholine', 2], ['dexamethasone', 1], ['ondansetron', 1], ['naloxone', 10]].map(([k, v]) => [k, v, '× largest single dose'])]);
   for (const [k, x] of Object.entries(TEACHING_CEILINGS)) { assert.equal(x.provenance, 'simulator_convention', k); assert.equal(x.sourceIds.length, 0, k); assert.ok(/not a clinical limit|Simulator convention/.test(x.rationale), k); }
   // no label/guideline cumulative maximum exists in the library for these agents (otherwise it must be used instead)
   for (const id of ['glycopyrrolate']) assert.equal(REAL.DRUGS.find((d) => d.id === id).ceiling, null, id);
@@ -226,11 +252,11 @@ test('ES8 simulator teaching ceilings (owner decision): convention provenance; r
   assert.equal(sim.action('confirm_teaching_ceiling:nonsense').ok, false);
   // guided/automatic modes cannot confirm, and a planned step above the ceiling is refused (skipped), not confirmed
   assert.ok(!CLINICIAN_ACTIONS.some((a) => /teaching/.test(a)));
-  const plan = { mode: 'GA', steps: Array.from({ length: 3 }, (_, i) => ({ id: `f${i}`, phase: 'maintenance', atSec: i * 10, drugId: 'lactated_ringers', fluidId: 'lactated_ringers', kind: 'fluid_bolus', amount: 500, amountUnit: 'mL' })) };
+  const plan = { mode: 'GA', steps: Array.from({ length: 3 }, (_, i) => ({ id: `f${i}`, phase: 'premed', atSec: i * 10, drugId: 'lactated_ringers', fluidId: 'lactated_ringers', kind: 'fluid_bolus', amount: 500, amountUnit: 'mL' })) };
   const small = derivePatient(basePatient({ weightKg: 40, heightCm: 160 }), { library: REAL });
   const ps = createSimulation({ patient: small, plan, library: REAL, seed: 1 });
   const runner = createAutoRunner({ sim: ps, mode: 'full' }); assert.equal(runner.clinicianAction('confirm_teaching_ceiling').ok, false);
-  ps.setPhase('maintenance'); for (let k = 0; k < 40; k++) ps.step(1);
+  for (let k = 0; k < 40; k++) ps.step(1);
   assert.deepEqual(ps.planStatus().map((x) => x.status), ['done', 'done', 'blocked']);
   assert.ok(ps.state.log.some((l) => /BLOCKED plan fluid step f2: Fluid bolus 500 mL refused: .*simulator teaching ceiling 30 mL\/kg TBW \(1200 mL/.test(l.message)));
   assert.equal(ps.teaching.confirmations.length, 0);

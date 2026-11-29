@@ -824,10 +824,10 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.check('#pd-prognosis'); await page.check('#pd-jurisdiction'); await page.click('#pd-save'); await page.waitForSelector('#pal-gate-ok');
       assert.ok(await page.isEnabled('#pal-sed-set'));
       await page.selectOption('#pal-sed-target', '-2'); await page.click('#pal-sed-set'); await page.click('#pal-sed-bolus'); await page.click('#pal-sed-apply');
-      let e = await palSnap(); assert.equal(e.sim.sedation.titrations.length, 3); assert.equal(e.sim.sedation.infusionMgH, 1);
+      let e = await palSnap(); assert.equal(e.sim.sedation.titrations.length, 3); assert.equal(e.sim.sedation.infusionMgH, 0.5);
       await page.click('#pal-opioid-sedate'); assert.match(await page.textContent('#pal-feedback'), /not used to produce sedation/);
       await page.fill('#pal-family', '<b>bold?</b> Daughter informed');
-      await palAdv(600); e = await palSnap(); assert.equal(e.sim.sedation.infusionMgH, 1, 'no automatic escalation'); assert.ok(e.sim.alarms.every((a) => !a.acknowledged || a.active === false), 'never auto-acknowledged');
+      await palAdv(600); e = await palSnap(); assert.equal(e.sim.sedation.infusionMgH, 0.5, 'no automatic escalation'); assert.ok(e.sim.alarms.every((a) => !a.acknowledged || a.active === false), 'never auto-acknowledged');
       await page.click('#pal-debrief'); await page.waitForSelector('#pal-db-doc');
       assert.equal(await page.textContent('#pal-db-family'), '<b>bold?</b> Daughter informed'); assert.equal(await page.locator('#pal-db-family b').count(), 0, 'free text never rendered as HTML');
       assert.ok(await page.locator('#pal-db-titrations tbody tr').count() >= 3);

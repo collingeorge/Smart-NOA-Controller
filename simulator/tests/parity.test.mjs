@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { NOA_CONFIG, SmartNoaControllerPort, PyPharmacokinetics, validatePyPatient, pythonLockouts, isValidReading } from '../engine/interlocks.js';
 import { createSimulation } from '../engine/sim.js';
 import { derivePatient } from '../engine/patient.js';
-import { basePatient, LIBS, runFor } from './helpers.mjs';
+import { basePatient, LIBS, runFor, prepareInduction } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const EXAMPLES = JSON.parse(readFileSync(ROOT + 'EXAMPLE_RESULTS.json', 'utf8'));
@@ -196,6 +196,7 @@ for (const { name, lib } of LIBS) {
 
   test(`${name}: sim sensor fault zeroes controlled infusions, latches, never auto-restarts; resume_hold is explicit`, () => {
     const sim = createSimulation({ patient: P(), seed: 2, library: lib });
+    prepareInduction(sim);
     assert.ok(sim.administer({ drugId: 'dexmedetomidine', kind: 'infusion', rate: 0.4, rateUnit: 'mcg/kg/h' }).ok);
     assert.ok(sim.administer({ drugId: 'ketamine', kind: 'infusion', rate: 0.1, rateUnit: 'mg/kg/h' }).ok);
     runFor(sim, 5);
@@ -225,6 +226,7 @@ for (const { name, lib } of LIBS) {
 
   test(`${name}: sim HR < 48 holds dexmedetomidine only; MAP < 60 holds dex + lidocaine, not ketamine`, () => {
     const sim = createSimulation({ patient: P(), seed: 4, library: lib });
+    prepareInduction(sim);
     sim.administer({ drugId: 'dexmedetomidine', kind: 'infusion', rate: 0.3, rateUnit: 'mcg/kg/h' });
     sim.administer({ drugId: 'ketamine', kind: 'infusion', rate: 0.1, rateUnit: 'mg/kg/h' });
     sim.administer({ drugId: 'lidocaine', kind: 'infusion', rate: 1, rateUnit: 'mg/kg/h' });
@@ -233,6 +235,7 @@ for (const { name, lib } of LIBS) {
     assert.equal(dexRate(sim), 0); assert.ok(sim.state.drugs.ketamine.infusionRate > 0); assert.ok(sim.state.drugs.lidocaine.infusionRate > 0);
     assert.deepEqual(sim.state.interlocks.heldDrugs, ['dexmedetomidine']);
     const s2 = createSimulation({ patient: P(), seed: 4, library: lib });
+    prepareInduction(s2);
     s2.administer({ drugId: 'ketamine', kind: 'infusion', rate: 0.1, rateUnit: 'mg/kg/h' });
     s2.administer({ drugId: 'lidocaine', kind: 'infusion', rate: 1, rateUnit: 'mg/kg/h' });
     s2.inject('anaphylaxis_hypotension'); runFor(s2, 240);
@@ -248,6 +251,7 @@ for (const { name, lib } of LIBS) {
     for (const weightKg of [55.3, 60, 62, 71.9, 80, 97.1, 133.7]) {
       for (const [id, rate, unit] of [['dexmedetomidine', 0.5, 'mcg/kg/h'], ['ketamine', 0.2, 'mg/kg/h'], ['lidocaine', 1.5, 'mg/kg/h']]) {
         const sw = createSimulation({ patient: P({ weightKg }), library: lib });
+        prepareInduction(sw);
         assert.ok(sw.administer({ drugId: id, kind: 'infusion', rate, rateUnit: unit }).ok, `${id} ${weightKg} kg`);
         runFor(sw, 3);
         assert.equal(sw.state.interlocks.holdLatched, false, `${id} at the ceiling, ${weightKg} kg: no hold`);

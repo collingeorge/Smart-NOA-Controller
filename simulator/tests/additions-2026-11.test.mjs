@@ -80,7 +80,10 @@ test('A4 plan scheduler passes the regimen key, so a planned pretreatment is rec
   const pro = plan.steps.find((s) => s.drugId === 'propofol' && s.regimenKey === 'induction');
   assert.ok(pre && pro); assert.equal(pre.phase, 'induction'); assert.ok(pre.atSec < pro.atSec);
   assert.equal(pre.amount, recommend(p, 'pretreatment', 'lidocaine', REAL).dose.value);
-  const s = sim0(p, plan); s.setPhase('induction'); runFor(s, 240);
+  const s = sim0(p, plan);
+  assert.equal(s.action('mask_ventilate').ok, true);
+  assert.equal(s.setPhase('induction').ok, true);
+  runFor(s, 360);
   assert.equal(s.summary().lidocaine.pretreatmentMg, 10);
   // the template option can be switched off
   const off = buildTemplatePlan('ga_opioid', p, { library: REAL, include: { lidocainePretreatment: false } });
@@ -151,7 +154,9 @@ test('B5 label caution logged once for a matching patient (LR + hyperkalaemia); 
   ] };
   const s2 = sim0(P(), plan);
   runFor(s2, 60); assert.equal(s2.state.fluids.maintenance.rateMlH, 100);
-  s2.setPhase('induction'); runFor(s2, 20); assert.equal(s2.state.fluids.byType.sodium_chloride_0_9.bolusMl, 0);
+  assert.equal(s2.action('mask_ventilate').ok, true);
+  assert.equal(s2.setPhase('induction').ok, true);
+  runFor(s2, 20); assert.equal(s2.state.fluids.byType.sodium_chloride_0_9.bolusMl, 0);
   runFor(s2, 20); assert.equal(s2.state.fluids.byType.sodium_chloride_0_9.bolusMl, 250);
   s2.setPhase('emergence'); runFor(s2, 2); assert.equal(s2.state.fluids.maintenance.rateMlH, 0);
   assert.ok(s2.planStatus().every((x) => x.status === 'done'));
@@ -188,29 +193,49 @@ test('C2 allergy selection: severe β-lactam allergy locks cefazolin → clindam
   assert.equal(plan.steps.find((x) => x.kind === 'antibiotic').amount, 900);
 });
 
-test('C3 window alarm: surgery started with no dose / with a dose too early → MEDIUM alarm; in window → none', () => {
-  const surg = (setup) => { const s = sim0(P(), { mode: 'GA', steps: [], prophylaxisIndicated: true }); setup(s); s.action('start_surgery'); s.step(1); return s; };
+test('antibiotic delivery blocks an excessive prophylaxis dose after converting units', () => {
+  const sim = sim0(P());
+  const dose = { drugId: 'cefazolin', kind: 'antibiotic', amountUnit: 'g' };
+  assert.equal(sim.administer({ ...dose, amount: 2, kind: 'bolus' }).blocked, true);
+  assert.equal(sim.administer({ ...dose, amount: 2, route: 'IM' }).blocked, true);
+  assert.equal(sim.administer({ ...dose, amount: 1000 }).blocked, true);
+  assert.equal(sim.state.prophylaxis.doses.length, 0);
+  assert.equal(sim.administer({ ...dose, amount: 2 }).ok, true);
+  assert.equal(sim.state.prophylaxis.doses.length, 1);
+});
+
+test('C3 manual procedure refuses missing or early prophylaxis and accepts an in-window dose', () => {
+  const surg = (setup, indicated = true) => {
+    const s = sim0(P(), { mode: 'MAC', steps: [], prophylaxisIndicated: indicated });
+    assert.equal(s.setPhase('sedation').ok, true);
+    assert.equal(s.action('confirm_time_out').ok, true);
+    setup(s);
+    const result = s.action('start_surgery');
+    return { s, result };
+  };
   const none = surg(() => {});
-  const a = none.state.alarms.find((x) => x.id === 'abx_window');
-  assert.ok(a, 'alarm raised'); assert.equal(a.priority, 'medium'); assert.equal(PROPHYLAXIS_CONFIG.WINDOW_ALARM_PRIORITY.value, 'medium');
-  assert.match(a.message, /^Surgery started without antibiotic prophylaxis in the recommended window/);
-  assert.ok(none.state.log.some((l) => l.kind === 'alarm' && /abx|antibiotic/i.test(l.message)));
+  assert.equal(none.result.ok, false);
+  assert.match(none.result.message, /Antibiotic prophylaxis/);
+  assert.equal(none.s.stim.surgeryStartAt, null);
   const inWin = surg((s) => { s.administer({ drugId: 'cefazolin', kind: 'antibiotic', amount: 2000, amountUnit: 'mg' }); runFor(s, 59 * 60); });
-  assert.ok(!inWin.state.alarms.some((x) => x.id === 'abx_window')); assert.equal(inWin.summary().prophylaxis.window.ok, true);
+  assert.equal(inWin.result.ok, true); assert.equal(inWin.s.summary().prophylaxis.window.ok, true);
   const early = surg((s) => { s.administer({ drugId: 'cefazolin', kind: 'antibiotic', amount: 2000, amountUnit: 'mg' }); runFor(s, 61 * 60); });
-  assert.ok(early.state.alarms.some((x) => x.id === 'abx_window' && /outside the 60 min window/.test(x.message)));
+  assert.equal(early.result.ok, false); assert.match(early.result.message, /outside the 60 min window/);
+  assert.equal(early.s.stim.surgeryStartAt, null);
   const vanco = surg((s) => { s.administer({ drugId: 'vancomycin', kind: 'antibiotic', amount: 1200, amountUnit: 'mg' }); runFor(s, 90 * 60); });
-  assert.ok(!vanco.state.alarms.some((x) => x.id === 'abx_window'), 'vancomycin: 120-min window');
+  assert.equal(vanco.result.ok, true, 'vancomycin: 120-min window');
   const clinda = surg((s) => { s.administer({ drugId: 'clindamycin', kind: 'antibiotic', amount: 900, amountUnit: 'mg' }); runFor(s, 90 * 60); });
-  assert.ok(clinda.state.alarms.some((x) => x.id === 'abx_window'), 'clindamycin: 60-min window');
-  // not indicated (MAC default without an antibiotic step): no alarm
-  const mac = sim0(P(), { mode: 'MAC', sedationTarget: 'moderate', steps: [] }); mac.action('start_surgery'); mac.step(1);
-  assert.ok(!mac.state.alarms.some((x) => x.id === 'abx_window'));
+  assert.equal(clinda.result.ok, false, 'clindamycin: 60-min window');
+  assert.equal(surg(() => {}, false).result.ok, true, 'prophylaxis not indicated');
 });
 
 test('C4 redose reminder: cefazolin every 4 h during surgery (MEDIUM, clears after a redose); clindamycin 6 h; vancomycin none', () => {
-  const s = sim0(P(), { mode: 'GA', steps: [], prophylaxisIndicated: true });
-  s.administer({ drugId: 'cefazolin', kind: 'antibiotic', amount: 2000, amountUnit: 'mg' }); runFor(s, 600); s.action('start_surgery');
+  const s = sim0(P(), { mode: 'MAC', steps: [], prophylaxisIndicated: true });
+  assert.equal(s.setPhase('sedation').ok, true);
+  assert.equal(s.action('confirm_time_out').ok, true);
+  assert.equal(s.administer({ drugId: 'cefazolin', kind: 'antibiotic', amount: 2000, amountUnit: 'mg' }).ok, true);
+  runFor(s, 600);
+  assert.equal(s.action('start_surgery').ok, true);
   runFor(s, 4 * 3600 - 600 - 5);
   assert.ok(!s.state.alarms.some((x) => x.id === 'abx_redose'));
   runFor(s, 10);
@@ -228,7 +253,7 @@ test('C4 redose reminder: cefazolin every 4 h during surgery (MEDIUM, clears aft
 });
 
 // Timing review (owner requirement): in guided and automatic modes the antibiotic is a REQUIRED pre-incision
-// item — acknowledging the warning no longer lets surgery start there (manual mode keeps the alarm path, C3).
+// item. Manual mode also requires indicated prophylaxis before procedure start (C3).
 test('C5 guided mode: antibiotic is a required pre-incision item; acknowledgement does not suffice; the clinician gives it; never automatic', () => {
   const p = EX('healthy_adult');
   const tpl = EXAMPLE_PLANS.find((x) => x.id === 'ga_healthy');
@@ -426,7 +451,11 @@ for (const t of TECHNIQUE_TEMPLATES) for (const mode of ['guided', 'full']) {
       }
       assert.equal(r.state, 'completed', `${ex.id}: ${r.message}`);
       const ps = sim.planStatus();
-      assert.ok(ps.every((s) => s.status === 'done'), `${ex.id}: ${JSON.stringify(ps.filter((s) => s.status !== 'done'))}`);
+      const unexpected = ps.filter((s) => s.status !== 'done' && !(mode === 'guided' &&
+        s.status === 'expired' && s.phase === 'maintenance' && s.result.tSec >= sim.phaseStart.emergence &&
+        !sim.doseLog.some((dose) => dose.source === 'plan' && dose.drugId === s.drugId &&
+          dose.kind === s.kind && dose.tSec >= sim.phaseStart.emergence)));
+      assert.deepEqual(unexpected, [], `${ex.id}: unexpected plan outcome`);
       assert.ok(!runnerActions.some((a) => /^acknowledge/.test(a) || a === 'resume_hold'), 'runner never acknowledges or releases');
       const sum = sim.summary();
       if (plan.steps.some((s) => s.kind === 'fluid')) assert.ok(sum.fluids.byType.lactated_ringers.maintenanceMl > 0, 'fluids continue across phases');

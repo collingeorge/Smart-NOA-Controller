@@ -201,8 +201,16 @@ if (REAL) {
       const a = S.alarms.find((x) => x.id === 'depth_high');
       if (a && alarmAt === null) { alarmAt = S.tSec; assert.equal(a.priority, 'high'); assert.match(a.message, /Processed-EEG index \d+ > 60 for ≥ 60 s during general anaesthesia — risk of awareness; check hypnotic delivery/); }
     } };
-    A.transfer_to_or(sim); step(600); A.mask_ventilate(sim); A.start_induction(sim); step(330);
-    assert.equal(A.secure_airway(sim).ok, true); step(60); A.start_maintenance(sim); A.confirm_time_out(sim); A.start_surgery(sim); step(1800);
+    A.transfer_to_or(sim); A.set_fio2(sim, 1); step(780); A.mask_ventilate(sim);
+    assert.equal(A.start_induction(sim).ok, true);
+    for (let i = 0; i < 600 && !(sim.state.vitals.depthIndex <= HI && sim.state.vitals.tofCount <= 1); i++) step(1);
+    assert.equal(A.secure_airway(sim).ok, true);
+    step(40);
+    assert.equal(A.confirm_tube(sim).ok, true);
+    assert.equal(A.start_maintenance(sim).ok, true);
+    step(1800);
+    assert.equal(A.confirm_time_out(sim).ok, true);
+    assert.equal(A.start_surgery(sim).ok, false, 'incision held while depth is out of range');
     assert.ok(firstAt !== null, 'index stayed above 60 for N s');
     assert.ok(alarmAt !== null, 'depth-high alarm raised');
     assert.ok(Math.abs(alarmAt - firstAt) <= 1, `alarm at ${alarmAt}, sustained ${N} s at ${firstAt}`);
@@ -238,13 +246,15 @@ if (REAL) {
   });
 
   test('F1b not before loss of consciousness, not in MAC, not in emergence; hysteresis clears at ≤ 58', () => {
-    // pre-LOC: airway secured right after induction starts, no hypnotic given yet → no alarm
+    // Pre-LOC: routine tube placement is refused without adequate hypnosis.
     const p = pat('healthy_adult');
     const opioidOnly = buildPlan({ mode: 'GA', steps: [{ phase: 'induction', atSec: 0, drugId: 'fentanyl', regimenKey: 'induction', kind: 'bolus' }] }, p, REAL).plan;
     const sim = createSimulation({ patient: p, plan: opioidOnly, seed: 1, library: REAL });
-    CASE_ACTIONS.start_induction(sim); sim.action('secure_airway');
+    sim.action('mask_ventilate');
+    assert.equal(sim.setPhase('induction').ok, true);
+    assert.equal(sim.action('secure_airway').ok, false);
     for (let i = 0; i < 300; i++) sim.step(1);
-    assert.ok(sim.state.airway.secured); assert.ok(sim.state.vitals.depthIndex > HI);
+    assert.equal(sim.state.airway.secured, false); assert.ok(sim.state.vitals.depthIndex > HI);
     assert.equal(depthHigh(sim).length, 0, 'not before loss of consciousness');
     // MAC: the sedation index is above 60 throughout → never
     const mp = pat('obese_osa'); const ms = createSimulation({ patient: mp, plan: buildPlan(ex('mac_obese_osa'), mp, REAL).plan, seed: 1, library: REAL });
@@ -254,8 +264,13 @@ if (REAL) {
     // hysteresis: raise the alarm (hypnotic omitted), then start propofol → clears only at ≤ 58, stays latched until acknowledged
     const { plan } = buildPlan({ ...ex('ga_healthy'), steps: ex('ga_healthy').steps.filter((s) => s.drugId !== 'sevoflurane') }, p, REAL);
     const s2 = createSimulation({ patient: p, plan, seed: 1, library: REAL });
-    const A = CASE_ACTIONS; A.transfer_to_or(s2); for (let i = 0; i < 600; i++) s2.step(1); A.mask_ventilate(s2); A.start_induction(s2);
-    for (let i = 0; i < 330; i++) s2.step(1); A.secure_airway(s2); A.start_maintenance(s2);
+    const A = CASE_ACTIONS; A.transfer_to_or(s2); A.set_fio2(s2, 1); s2.step(780); A.mask_ventilate(s2);
+    assert.equal(A.start_induction(s2).ok, true);
+    for (let i = 0; i < 600 && !(s2.state.vitals.depthIndex <= HI && s2.state.vitals.tofCount <= 1); i++) s2.step(1);
+    assert.equal(A.secure_airway(s2).ok, true);
+    s2.step(40);
+    assert.equal(A.confirm_tube(s2).ok, true);
+    assert.equal(A.start_maintenance(s2).ok, true);
     let on = null; for (let i = 0; i < 1800 && on === null; i++) { s2.step(1); if (s2.state.alarms.some((x) => x.id === 'depth_high' && x.active)) on = s2.state.tSec; }
     assert.ok(on !== null);
     const rec = recommend(p, 'maintenance', 'propofol', REAL);
@@ -319,10 +334,10 @@ if (REAL) {
   });
 
   // ======================================================================== A: continue with hold latched
-  /** Elderly example, full demonstration, hemorrhage 5 min into surgery → sustained MAP < 60 → interlock hold. */
+  /** Apply a sustained controlled MAP input during the operation. */
   function holdCase() {
-    const p = pat('elderly_cad_ckd');
-    const sim = createSimulation({ patient: p, plan: buildPlan(ex('ga_elderly_cad_ckd'), p, REAL).plan, seed: 1, library: REAL });
+    const p = pat('healthy_adult');
+    const sim = createSimulation({ patient: p, plan: buildPlan(ex('ga_healthy'), p, REAL).plan, seed: 1, library: REAL });
     const runner = createAutoRunner({ sim, mode: 'full' }); runner.start();
     let injected = false;
     for (let i = 0; i < 6000; i++) {
@@ -332,9 +347,17 @@ if (REAL) {
         clinicianResolves(runner); runner.resume(); continue;
       }
       sim.step(1); runner.tick();
-      if (!injected && sim.stim.surgeryStartAt !== null && sim.state.tSec - sim.stim.surgeryStartAt > 300) { sim.inject('hemorrhage'); injected = true; }
+      if (!injected && sim.stim.surgeryStartAt !== null) {
+        const physiologyStep = sim.phys.step.bind(sim.phys);
+        sim.phys.step = (...args) => {
+          const sample = physiologyStep(...args);
+          return { ...sample, map: 55 };
+        };
+        injected = true;
+      }
     }
     assert.ok(runner.pauseReasons.some((r) => r.kind === 'interlock_hold'), 'paused for the hold');
+    assert.equal(injected, true, 'the controlled low-MAP input was applied');
     for (const a of sim.state.alarms) if (a.priority === 'high' && !a.acknowledged) sim.action(`acknowledge:${a.id}`);
     return { sim, runner };
   }

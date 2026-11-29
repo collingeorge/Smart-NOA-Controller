@@ -11,7 +11,7 @@ import { derivePatient } from '../engine/patient.js';
 import { recommend } from '../engine/dosing.js';
 import { PROVENANCE } from '../engine/inventory.js';
 import { EXAMPLE_PATIENTS } from '../data/scenarios.js';
-import { REAL, basePatient, runFor } from './helpers.mjs';
+import { REAL, basePatient, runFor, prepareInduction, startSedationProcedure } from './helpers.mjs';
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b} (±${tol})`);
 const REF = { ageYears: 35, weightKg: 70, heightCm: 170, sex: 'male' };
@@ -63,7 +63,8 @@ if (REAL) {
     assert.ok(prop.pkModelInfo.sources.every((s) => REAL.SOURCES[s]));
     const p = derivePatient(basePatient(), { library: REAL });
     const a = createSimulation({ patient: p, library: REAL });
-    a.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' });
+    prepareInduction(a);
+    assert.equal(a.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' }).ok, true);
     runFor(a, 120);
     const info = a.modelInfo();
     assert.equal(info.propofol.type, 'eleveld');
@@ -71,12 +72,14 @@ if (REAL) {
     assert.ok(a.state.drugs.propofol.ce > 0 && a.state.vitals.depthIndex < 80, 'bolus deepens');
     assert.equal(a.models.propofol.params.opioids, false);
     const b = createSimulation({ patient: p, library: REAL, plan: { mode: 'GA', steps: [{ phase: 'induction', atSec: 0, drugId: 'fentanyl', kind: 'bolus', amount: 100, amountUnit: 'mcg' }] } });
-    b.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' });
+    prepareInduction(b);
+    assert.equal(b.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' }).ok, true);
     assert.equal(b.models.propofol.params.opioids, true);
     // fallback still works
     const lib2 = { ...REAL, DRUGS: REAL.DRUGS.map((d) => (d.id === 'propofol' ? { ...d, pkModel: d.pkModelFallback } : d)) };
     const c = createSimulation({ patient: derivePatient(basePatient(), { library: lib2 }), library: lib2 });
-    c.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' }); runFor(c, 60);
+    prepareInduction(c);
+    assert.equal(c.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' }).ok, true); runFor(c, 60);
     assert.equal(c.modelInfo().propofol.type, 'calibrated');
   });
 
@@ -151,8 +154,14 @@ if (REAL) {
 
   test('fluid bolus raises MAP more in hemorrhage than when euvolaemic; capped', () => {
     const p = derivePatient(basePatient(), { library: REAL });
+    const start = (hem) => {
+      const s = createSimulation({ patient: p, library: REAL, seed: 2, plan: { mode: 'MAC', steps: [] } });
+      startSedationProcedure(s);
+      if (hem) assert.equal(s.inject('hemorrhage').ok, true);
+      return s;
+    };
     const gain = (hem, ml = [500]) => {
-      const run = (fl) => { const s = createSimulation({ patient: p, library: REAL, seed: 2 }); if (hem) s.inject('hemorrhage'); runFor(s, 600); if (fl) for (const m of ml) s.action(`fluid_bolus:${m}`); runFor(s, 900); return s.phys.map; };
+      const run = (fl) => { const s = start(hem); runFor(s, 600); if (fl) for (const m of ml) s.action(`fluid_bolus:${m}`); runFor(s, 900); return s.phys.map; };
       return run(true) - run(false);
     };
     const gHem = gain(true), gEu = gain(false);
@@ -161,9 +170,12 @@ if (REAL) {
     const g1 = gain(true, [500]), g2 = gain(true, [500, 500]), g4 = gain(true, [500, 500, 500, 500]);
     assert.ok(g2 > g1 && (g2 - g1) > (g4 - g2) / 2, 'diminishing returns');
     // cap: fluids never fully cancel the hemorrhage (≤ 80 % of the event offset)
-    const s = createSimulation({ patient: p, library: REAL, seed: 2 }); s.inject('hemorrhage'); runFor(s, 600);
+    const s = start(true); runFor(s, 600);
     for (let i = 0; i < 12; i++) s.action('fluid_bolus:500');
-    runFor(s, 900); assert.ok(s.phys.map < p.map, 'still below baseline with ongoing hemorrhage');
+    runFor(s, 900);
+    const control = start(false);
+    runFor(control, 1500);
+    assert.ok(s.phys.map < control.phys.map, 'ongoing hemorrhage remains below the time-matched surgical control');
     const dep = derivePatient(basePatient({ conditions: ['hypovolemia'] }), { library: REAL });
     const dg = (() => { const a = createSimulation({ patient: dep, library: REAL, seed: 2 }); const b = createSimulation({ patient: dep, library: REAL, seed: 2 }); b.action('fluid_bolus:500'); runFor(a, 900); runFor(b, 900); return b.phys.map - a.phys.map; })();
     assert.ok(dg > gEu, 'hypovolemia condition: larger response than euvolaemic');
@@ -185,7 +197,8 @@ if (REAL) {
   test('parameter inventory: every parameter has a provenance and existing sourceIds; modelInfo stays drug-keyed', () => {
     const p = derivePatient(basePatient(), { library: REAL });
     const s = createSimulation({ patient: p, library: REAL });
-    s.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' }); runFor(s, 30);
+    prepareInduction(s);
+    assert.equal(s.administer({ drugId: 'propofol', kind: 'bolus', amount: 160, amountUnit: 'mg' }).ok, true); runFor(s, 30);
     const info = s.modelInfo();
     assert.deepEqual(Object.keys(info), ['propofol'], 'enumerable keys are drug ids only');
     const inv = info.inventory;
@@ -224,8 +237,8 @@ if (REAL) {
       const p = derivePatient(basePatient(over), { library: REAL });
       const s = createSimulation({ patient: p, library: REAL });
       s.action('set_fio2:1'); s.action('mask_ventilate'); runFor(s, 180); s.action('mask_ventilate');
-      s.administer({ drugId: 'propofol', kind: 'bolus', amount: 2 * p.weightKg, amountUnit: 'mg' });
-      s.administer({ drugId: 'rocuronium', kind: 'bolus', amount: 0.6 * p.weightKg, amountUnit: 'mg' });
+      // Apply the same absent respiratory drive and muscle ventilation to both profiles.
+      s.phys.spontaneous = () => ({ s: 0, capability: 0 });
       for (let i = 1; i < 1800; i++) { s.step(1); if (s.state.vitals.spo2 < 90) return i; }
       return 1800;
     };

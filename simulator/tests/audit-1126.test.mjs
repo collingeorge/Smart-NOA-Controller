@@ -7,7 +7,7 @@ import { derivePatient } from '../engine/patient.js';
 import { createPalliativeSim, derivePalliative, recommendStart, validatePalliative } from '../engine/palliative.js';
 import { PALLIATIVE_CASES, PALLIATIVE_RULES } from '../data/palliative.js';
 import { NOA_CONFIG } from '../engine/interlocks.js';
-import { REAL, basePatient, runFor } from './helpers.mjs';
+import { REAL, basePatient, runFor, prepareInduction } from './helpers.mjs';
 
 const skip = !REAL && 'default library not available';
 const OK = { approved: true };
@@ -18,6 +18,7 @@ const cum = (sim, id) => sim.state.drugs[id].cumulative;
 test('finding 1: a hold cancels the pending timed IV dose of every held drug; the delivered total stays flat', { skip }, () => {
   for (const [id, amt, unit] of [['lidocaine', 50, 'mg'], ['ketamine', 20, 'mg'], ['dexmedetomidine', 20, 'mcg']]) {
     const sim = newSim(); runFor(sim, 1);
+    prepareInduction(sim);
     assert.ok(sim.administer({ drugId: id, kind: 'bolus', amount: amt, amountUnit: unit, overSec: 600 }).ok, id);
     runFor(sim, 60);
     const before = cum(sim, id);
@@ -123,7 +124,7 @@ test('finding 2: opioid-tolerant doses are bounded by the current regimen or the
 // ------------------------------------------------------------------ follow-up review (PR #21)
 test('follow-up: a cancelled timed dose credits the undelivered amount back to the bolus and teaching ceilings', { skip }, () => {
   const sim = newSim(); runFor(sim, 1);
-  assert.ok(sim.administer({ drugId: 'phenylephrine', kind: 'bolus', amount: 200, amountUnit: 'mcg', overSec: 600 }).ok);
+  assert.ok(sim.administer({ drugId: 'phenylephrine', kind: 'bolus', amount: 100, amountUnit: 'mcg', overSec: 600 }).ok);
   runFor(sim, 60); assert.ok(sim.administer({ drugId: 'phenylephrine', kind: 'stop' }).ok);
   const given = cum(sim, 'phenylephrine');
   assert.ok(Math.abs(sim.bolusGiven.phenylephrine - given) < 1e-6, 'only the delivered amount counts toward the 200 mcg label maximum');

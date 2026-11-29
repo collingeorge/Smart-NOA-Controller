@@ -8,7 +8,7 @@ import { recommend } from '../engine/dosing.js';
 import { EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan } from '../data/scenarios.js';
 import { checkStep } from '../ui/plan-model.js';
 import { createAutoRunner } from '../engine/autorun.js';
-import { REAL, runFor } from './helpers.mjs';
+import { REAL, runFor, prepareInduction } from './helpers.mjs';
 
 const skip = !REAL && 'default library not available';
 const pat = () => derivePatient(EXAMPLE_PATIENTS.find((p) => p.id === 'healthy_adult').patient, { library: REAL });
@@ -141,6 +141,7 @@ test('pretreatment is refused on repeat or after propofol starts', { skip }, () 
   assert.match(load(s, 10, opts).reasons[0], /one lidocaine pretreatment/);
   assert.equal(lido(s), 10);
   const p = mk();
+  prepareInduction(p);
   assert.ok(p.administer({ drugId: 'propofol', kind: 'bolus', amount: 10, amountUnit: 'mg' }).ok);
   assert.match(load(p, 10, opts).reasons[0], /before the first propofol/);
   const c = { lib: REAL, patient: pat(), interlocks: true };

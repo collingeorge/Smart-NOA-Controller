@@ -6,8 +6,149 @@ import { recommend, interpretCeilings } from '../engine/dosing.js';
 import { CompartmentModel, VolatileModel, fitCalibrated, curveMetrics, macForAge, MARSH_1991, createPkModel, GENERIC_ILLUSTRATIVE } from '../engine/pk.js';
 import { severinghaus } from '../engine/physiology.js';
 import { AlarmManager } from '../engine/alarms.js';
+import { buildTemplatePlan } from '../engine/templates.js';
+
+test('an active oxygen-monitor fault blocks a new propofol dose', () => {
+  const sim = createSimulation({ patient: derivePatient(basePatient()), plan: { mode: 'MAC', steps: [] } });
+  assert.equal(sim.setPhase('sedation').ok, true);
+  sim.alarmMgr.pulse(sim.state.tSec, 'sensor_fault_spo2', 'high', 'SpO2 probe off');
+  const result = sim.administer({ drugId: 'propofol', kind: 'bolus', amount: 40,
+    amountUnit: 'mg', overSec: 300, regimenKey: 'sedation_moderate' });
+  assert.equal(result.blocked, true);
+  assert.match(result.reasons[0], /probe off/);
+  assert.equal(sim.timed.length, 0);
+  assert.equal(sim.state.drugs.propofol.cumulative, 0);
+});
+
+test('oxygen-monitor fault blocks a propofol rate increase but allows reduction and stop', () => {
+  const sim = createSimulation({ patient: derivePatient(basePatient()), plan: { mode: 'MAC', steps: [] } });
+  assert.equal(sim.setPhase('sedation').ok, true);
+  const rate = (value) => sim.administer({ drugId: 'propofol', kind: 'infusion', rate: value,
+    rateUnit: 'mcg/kg/min', regimenKey: 'sedation_moderate' });
+  assert.equal(rate(25).ok, true);
+  sim.alarmMgr.pulse(sim.state.tSec, 'sensor_fault_spo2', 'high', 'SpO2 probe off');
+  assert.match(rate(50).reasons[0], /starting or increasing/);
+  assert.equal(sim.state.drugs.propofol.infusionRate, 25);
+  assert.equal(rate(10).ok, true);
+  assert.equal(sim.administer({ drugId: 'propofol', kind: 'stop' }).ok, true);
+});
+
+test('an acknowledged but active critical MAP alarm blocks manual incision', () => {
+  const sim = createSimulation({ patient: derivePatient(basePatient()), plan: { mode: 'MAC', steps: [] } });
+  assert.equal(sim.setPhase('sedation').ok, true);
+  assert.equal(sim.action('confirm_time_out').ok, true);
+  sim.alarmMgr.pulse(sim.state.tSec, 'map_critical', 'high', 'MAP 59 below threshold');
+  assert.equal(sim.action('acknowledge:map_critical').ok, true);
+  const result = sim.action('start_surgery');
+  assert.equal(result.ok, false);
+  assert.match(result.message, /MAP 59/);
+  assert.equal(sim.stim.surgeryStartAt, null);
+});
+
+test('a bolus cannot bypass dose limits by naming an infusion-only regimen', () => {
+  const sim = createSimulation({ patient: derivePatient(basePatient()) });
+  sim.action('mask_ventilate');
+  assert.equal(sim.setPhase('induction').ok, true);
+  const result = sim.administer({ drugId: 'propofol', kind: 'bolus', amount: 1000000,
+    amountUnit: 'mg', regimenKey: 'maintenance' });
+  assert.equal(result.blocked, true);
+  assert.match(result.reasons[0], /administration method/);
+  assert.equal(sim.state.drugs.propofol.cumulative, 0);
+});
+
+test('planned maintenance cannot start after its timed loading dose is stopped', () => {
+  const patient = derivePatient(basePatient());
+  const { plan } = buildTemplatePlan('mac_dex', patient);
+  const sim = createSimulation({ patient, plan });
+  const load = plan.steps.find((step) => step.drugId === 'dexmedetomidine' && step.kind === 'bolus');
+  const maintenance = plan.steps.find((step) => step.drugId === 'dexmedetomidine' && step.kind === 'infusion');
+  sim.setPhase('sedation');
+  sim.step(10);
+  assert.equal(sim.executed.get(load.id).ok, true);
+  assert.ok(sim.state.drugs.dexmedetomidine.cumulative > 0);
+  assert.equal(sim.administer({ drugId: 'dexmedetomidine', kind: 'stop' }).ok, true);
+  sim.step(600);
+  assert.match(sim.executed.get(maintenance.id).reasons[0], /cancelled/);
+  assert.equal(sim.state.drugs.dexmedetomidine.infusionRate, 0);
+});
+
+test('a pending sedation dose expires when recovery starts', () => {
+  const sim = createSimulation({
+    patient: derivePatient(basePatient()),
+    plan: { mode: 'MAC', steps: [{ id: 'active', order: 0, phase: 'sedation', atSec: 0,
+      drugId: 'midazolam', regimenKey: 'sedation_moderate', kind: 'bolus', amount: 1, amountUnit: 'mg', overSec: 120 },
+    { id: 'late', order: 1, phase: 'sedation', atSec: 30,
+      drugId: 'midazolam', regimenKey: 'sedation_moderate', kind: 'bolus', amount: 1, amountUnit: 'mg', overSec: 120 }] },
+  });
+  assert.equal(sim.setPhase('sedation').ok, true);
+  sim.step(10);
+  const delivered = sim.state.drugs.midazolam.cumulative;
+  assert.ok(delivered > 0 && delivered < 1);
+  assert.equal(sim.setPhase('emergence').ok, true);
+  sim.step(31);
+  assert.match(sim.executed.get('late').reasons[0], /expired/);
+  assert.equal(sim.planStatus().find((step) => step.id === 'late').status, 'expired');
+  assert.equal(sim.state.drugs.midazolam.cumulative, delivered);
+  assert.equal(sim.stats.timedCancellations.length, 1);
+});
+
+test('manual repeat rocuronium is refused before modeled peak without delivering another dose', () => {
+  const sim = createSimulation({ patient: derivePatient(basePatient()) });
+  sim.action('mask_ventilate');
+  assert.equal(sim.setPhase('induction').ok, true);
+  sim.state.vitals.depthIndex = 50;
+  const dose = { drugId: 'rocuronium', kind: 'bolus', amount: 48, amountUnit: 'mg', regimenKey: 'induction' };
+  assert.equal(sim.administer(dose).ok, true);
+  const result = sim.administer(dose);
+  assert.equal(result.blocked, true);
+  assert.match(result.reasons[0], /modeled peak/);
+  assert.equal(sim.state.drugs.rocuronium.cumulative, 48);
+});
+
+test('manual sedation procedure requires the right phase and a timeout and refuses during a critical oxygen alarm', () => {
+  const sim = createSimulation({ patient: derivePatient(basePatient()), plan: { mode: 'MAC', steps: [] } });
+  assert.equal(sim.action('end_surgery').ok, false);
+  assert.match(sim.action('start_surgery').message, /sedation phase/);
+  sim.setPhase('sedation');
+  assert.match(sim.action('start_surgery').message, /Time Out/);
+  assert.equal(sim.stim.surgeryStartAt, null);
+  assert.equal(sim.action('confirm_time_out').ok, true);
+  sim.alarmMgr.pulse(sim.state.tSec, 'spo2_low', 'high', 'SpO2 89%');
+  assert.match(sim.action('start_surgery').message, /critical oxygenation/);
+  assert.equal(sim.stim.surgeryStartAt, null);
+  sim.alarmMgr.update(sim.state.tSec, []);
+  sim.alarmMgr.update(sim.state.tSec + 1, []);
+  sim.state.alarms = sim.alarmMgr.list();
+  sim.state.vitals.sedationLevel = 'deep';
+  assert.match(sim.action('start_surgery').message, /deeper than planned/);
+  assert.equal(sim.stim.surgeryStartAt, null);
+  sim.state.vitals.sedationLevel = 'moderate';
+  assert.equal(sim.action('start_surgery').ok, true);
+  assert.equal(sim.setPhase('emergence').ok, false);
+  assert.equal(sim.state.phase, 'sedation');
+  assert.equal(sim.action('end_surgery').ok, true);
+  assert.equal(sim.setPhase('emergence').ok, true);
+});
+
+test('induction paralysis is blocked during an active oxygen alarm, including after acknowledgment', () => {
+  const sim = createSimulation({ patient: derivePatient(basePatient()) });
+  assert.equal(sim.setPhase('induction').ok, false);
+  assert.equal(sim.action('secure_airway').ok, false);
+  assert.equal(sim.action('start_surgery').ok, false);
+  assert.equal(sim.action('mask_ventilate').ok, true);
+  assert.equal(sim.setPhase('induction').ok, true);
+  sim.alarmMgr.pulse(sim.state.tSec, 'spo2_low', 'high', 'SpO2 89%');
+  sim.action('acknowledge:spo2_low');
+  const dose = { drugId: 'rocuronium', kind: 'bolus', amount: 46.8, amountUnit: 'mg', regimenKey: 'induction' };
+  for (const source of ['manual', 'plan']) {
+    const result = sim.administer(dose, { source });
+    assert.equal(result.blocked, true);
+    assert.match(result.reasons[0], /SpO2 89%/);
+  }
+  assert.equal(sim.state.airway.maskVentilation, true);
+});
 import { SCENARIOS, EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan, overSecFromTiming } from '../data/scenarios.js';
-import { basePatient, LIBS, runFor, track } from './helpers.mjs';
+import { basePatient, LIBS, runFor, track, prepareInduction, startSedationProcedure } from './helpers.mjs';
 
 // ------------------------------------------------------------------ PK sanity
 test('PK: bolus rises then falls, never negative, mass balance holds', () => {
@@ -100,6 +241,7 @@ for (const { name, lib } of LIBS) {
 
   test(`${name}: propofol bolus lowers depth index and MAP`, () => {
     const sim = sim0(); runFor(sim, 30);
+    prepareInduction(sim);
     const d0 = sim.state.vitals.depthIndex, m0 = sim.state.vitals.map;
     assert.ok(give(sim, 'propofol', 'induction').ok);
     runFor(sim, 180);
@@ -112,13 +254,17 @@ for (const { name, lib } of LIBS) {
   test(`${name}: apnoea without ventilation lowers SpO2, gives no EtCO2 reading (PaCO2 rises internally); ventilation restores`, () => {
     const sim = sim0(); runFor(sim, 10);
     assert.ok(Number.isFinite(sim.state.vitals.etco2), 'breathing: EtCO2 reading present');
-    give(sim, 'fentanyl', 'induction'); give(sim, 'propofol', 'induction'); give(sim, 'rocuronium', 'induction');
+    induceBlock(sim, 0);
+    // Model an external loss of support; the learner control cannot switch it off during induction.
+    assert.equal(sim.action('stop_mask_ventilation').ok, false);
+    sim.state.airway.maskVentilation = false;
     const pa0 = sim.phys.out._true.paco2;
     const t = timeToSpo2(sim, 90, 900);
     assert.ok(t < 900, 'desaturated on room air');
     assert.equal(sim.state.vitals.rr, 0);
     assert.equal(sim.state.vitals.etco2, null, 'no breaths and no ventilation: no capnography signal');
     assert.ok(sim.phys.out._true.paco2 > pa0 + 1, 'internal PaCO2 keeps rising');
+    runFor(sim, 35);
     assert.ok(sim.state.alarms.some((a) => a.id === 'apnea' && a.priority === 'high'));
     assert.ok(sim.state.alarms.some((a) => a.id === 'spo2_low' && a.active));
     sim.action('set_fio2:1'); assert.ok(sim.action('mask_ventilate').ok);
@@ -128,21 +274,38 @@ for (const { name, lib } of LIBS) {
     assert.ok(sim.state.alarms.find((a) => a.id === 'spo2_low').active === false); // latched until acknowledged
     assert.ok(sim.action('acknowledge:spo2_low').ok);
     assert.ok(!sim.state.alarms.some((a) => a.id === 'spo2_low'));
-    sim.action('mask_ventilate'); sim.action('secure_airway'); sim.action('start_ventilation'); runFor(sim, 60);
-    assert.ok(sim.state.vitals.spo2 >= 97 && sim.state.vitals.rr === 12);
+    assert.equal(sim.action('stop_mask_ventilation').ok, false);
+    assert.equal(sim.state.airway.maskVentilation, true);
   });
 
   test(`${name}: preoxygenation prolongs and obesity shortens time to desaturation`, () => {
-    const apnoea = (over, fio2) => { const s = sim0(over); if (fio2) s.action(`set_fio2:${fio2}`); runFor(s, 180); give(s, 'propofol', 'induction'); give(s, 'rocuronium', 'induction'); return timeToSpo2(s, 90, 1800); };
+    const apnoea = (over, fio2) => {
+      const s = sim0(over);
+      if (fio2) s.action(`set_fio2:${fio2}`);
+      runFor(s, 180);
+      // Apply identical apnoea to compare oxygen reserve independently of drug response.
+      s.phys.spontaneous = () => ({ s: 0, capability: 0 });
+      return timeToSpo2(s, 90, 1800);
+    };
     const air = apnoea({}, null), preox = apnoea({}, 1), obese = apnoea({ weightKg: 140 }, 1);
     assert.ok(preox > air + 120, `preox ${preox} vs air ${air}`);
     assert.ok(obese < preox, `obese ${obese} vs ${preox}`);
   });
 
+  const induceBlock = (sim, settleSec = 300) => {
+    prepareInduction(sim);
+    assert.equal(give(sim, 'propofol', 'induction').ok, true);
+    for (let i = 0; i < 120 && sim.state.vitals.depthIndex > 60; i++) sim.step(1);
+    assert.ok(sim.state.vitals.depthIndex <= 60, 'adequate modeled hypnosis');
+    const paralysis = give(sim, 'rocuronium', 'induction');
+    assert.equal(paralysis.ok, true, paralysis.reasons.join('; '));
+    runFor(sim, settleSec);
+  };
+
   test(`${name}: rocuronium drops TOF; sugammadex restores TOFR ≥ 0.9; neostigmine ineffective at deep block`, () => {
-    const sim = sim0(); give(sim, 'rocuronium', 'induction'); runFor(sim, 300);
+    const sim = sim0(); induceBlock(sim);
     assert.equal(sim.state.vitals.tofCount, 0); assert.equal(sim.state.vitals.tofRatio, 0);
-    const neo = sim0(); give(neo, 'rocuronium', 'induction'); runFor(neo, 300);
+    const neo = sim0(); induceBlock(neo);
     const r = give(neo, 'neostigmine', 'emergence');
     assert.ok(r.ok && r.warnings.some((w) => /minimal|TOF/i.test(w)), 'runtime TOF-depth warning');
     runFor(neo, 600);
@@ -156,7 +319,7 @@ for (const { name, lib } of LIBS) {
   });
 
   test(`${name}: neostigmine helps at minimal depth (shallow recovery)`, () => {
-    const mk = () => { const s = sim0(); give(s, 'rocuronium', 'induction'); runFor(s, 300); assert.equal(s.state.vitals.tofCount, 0); for (let i = 0; i < 7200 && !(s.state.vitals.tofCount === 4 && s.state.vitals.tofRatio >= 0.4); i++) s.step(1); return s; };
+    const mk = () => { const s = sim0(); induceBlock(s); assert.equal(s.state.vitals.tofCount, 0); for (let i = 0; i < 7200 && !(s.state.vitals.tofCount === 4 && s.state.vitals.tofRatio >= 0.4); i++) s.step(1); return s; };
     const a = mk(), b = mk();
     assert.ok(b.state.vitals.tofRatio >= 0.4 && b.state.vitals.tofRatio < 0.9);
     const r = give(b, 'neostigmine', 'emergence'); assert.ok(r.ok); assert.ok(!r.warnings.some((w) => /minimal depth/i.test(w) && /TOFR 0\.[0-3]/.test(w)));
@@ -177,16 +340,28 @@ for (const { name, lib } of LIBS) {
     assert.ok(plan.steps.length >= 5);
     for (const s of plan.steps) if (s.kind === 'bolus') assert.ok(s.amount > 0 && s.amountUnit);
     const sim = createSimulation({ patient: pat, plan, seed: 1, library: lib });
-    runFor(sim, 60); sim.setPhase('induction'); sim.action('set_fio2:1'); runFor(sim, 360);
+    runFor(sim, 60);
+    sim.action('set_fio2:1');
+    prepareInduction(sim);
+    for (let i = 0; i < 600 && !(sim.state.vitals.depthIndex <= 60 && sim.state.vitals.tofCount <= 1); i++) sim.step(1);
     assert.equal(sim.state.vitals.sedationLevel, 'general');
-    assert.ok(sim.action('secure_airway').ok); assert.ok(sim.action('start_ventilation').ok);
+    assert.ok(sim.action('secure_airway').ok);
     assert.equal(sim.state.surgery.stimulus, 'laryngoscopy');
-    sim.setPhase('maintenance'); runFor(sim, 300); sim.action('start_surgery'); runFor(sim, 1800);
+    runFor(sim, 40);
+    assert.equal(sim.action('confirm_tube').ok, true);
+    assert.equal(sim.setPhase('maintenance').ok, true);
+    runFor(sim, 300);
+    assert.equal(sim.action('confirm_time_out').ok, true);
+    if (sim.state.vitals.depthIndex < 40) assert.equal(sim.action('acknowledge_depth_below_band').ok, true);
+    const incision = sim.action('start_surgery');
+    assert.equal(incision.ok, true, incision.message);
+    runFor(sim, 1800);
     assert.ok(sim.state.vitals.depthIndex < 60);
-    sim.action('end_surgery'); sim.setPhase('emergence');
+    assert.equal(sim.action('end_surgery').ok, true);
+    assert.equal(sim.setPhase('emergence').ok, true);
     let ready = false; for (let i = 0; i < 1800 && !ready; i++) { sim.step(1); ready = sim.extubationReadiness().ready; }
     assert.ok(ready, JSON.stringify(sim.extubationReadiness()));
-    sim.action('stop_ventilation'); assert.ok(sim.action('extubate').ok); runFor(sim, 300);
+    assert.ok(sim.action('extubate').ok); runFor(sim, 300);
     const sum = sim.summary();
     assert.ok(sum.totals.propofol.amount > 0 && sum.totals.rocuronium.perKg > 0);
     assert.ok(sum.durationSec > 3000); assert.ok(sum.minSpo2 >= 90);
@@ -229,22 +404,31 @@ for (const { name, lib } of LIBS) {
 
   test(`${name}: plan scheduler is phase-relative and ordered`, () => {
     const plan = { mode: 'GA', steps: [
-      { id: 'b', phase: 'induction', atSec: 30, order: 2, drugId: 'rocuronium', kind: 'bolus', amount: 10, amountUnit: 'mg' },
+      { id: 'b', phase: 'induction', atSec: 30, order: 2, drugId: 'fentanyl', kind: 'bolus', amount: 25, amountUnit: 'mcg' },
       { id: 'a', phase: 'induction', atSec: 30, order: 1, drugId: 'fentanyl', kind: 'bolus', amount: 50, amountUnit: 'mcg' },
       { id: 'c', phase: 'induction', atSec: 0, order: 3, drugId: 'propofol', kind: 'bolus', amount: 0.05, amountUnit: 'g' },
     ] };
     const sim = createSimulation({ patient: P(), plan, library: lib });
     runFor(sim, 100); assert.ok(sim.planStatus().every((s) => s.status === 'pending'));
-    sim.setPhase('induction'); runFor(sim, 10);
+    prepareInduction(sim); runFor(sim, 10);
     assert.equal(sim.state.drugs.propofol.cumulative, 50);
     runFor(sim, 30);
-    const doses = sim.state.log.filter((l) => l.kind === 'dose').map((l) => l.message.split(' ')[0]);
-    assert.deepEqual(doses, ['Propofol', 'Fentanyl', 'Rocuronium']);
+    assert.deepEqual([...sim.executed.keys()], ['c', 'a', 'b']);
+    assert.ok([...sim.executed.values()].every((step) => step.ok));
   });
 
   test(`${name}: ceilings — cumulative/per-bolus blocked, range warnings, timed loading`, () => {
     const sim = sim0();
-    const capped = lib.DRUGS.find((d) => interpretCeilings(d, sim.patient).some((l) => l.type === 'cumulative' && !l.daily && !l.bolusOnly));
+    prepareInduction(sim);
+    const capped = lib.DRUGS.find((d) => {
+      const ceiling = interpretCeilings(d, sim.patient).find((l) => l.type === 'cumulative' && !l.daily && !l.bolusOnly);
+      if (!ceiling) return false;
+      return Object.keys(d.regimens).some((key) => {
+        const dose = recommend(sim.patient, key, d.id, lib).dose;
+        return dose && ceiling.absolute * 0.6 >= dose.range.min && ceiling.absolute * 0.6 <= dose.range.max;
+      });
+    });
+    assert.ok(capped, 'a valid individual dose can exercise the cumulative limit');
     const L = interpretCeilings(capped, sim.patient).find((l) => l.type === 'cumulative' && !l.bolusOnly);
     assert.ok(sim.administer({ drugId: capped.id, kind: 'bolus', amount: L.absolute * 0.6, amountUnit: capped.amountUnit }).ok);
     const r = sim.administer({ drugId: capped.id, kind: 'bolus', amount: L.absolute * 0.6, amountUnit: capped.amountUnit });
@@ -269,25 +453,41 @@ for (const { name, lib } of LIBS) {
       assert.equal(sim.administer({ drugId: 'phenylephrine', kind: 'infusion', rate: 250, rateUnit: 'mcg/min' }).blocked, true);
     }
     const w = sim.administer({ drugId: 'propofol', kind: 'bolus', amount: 20, amountUnit: 'mg' });
-    assert.ok(w.ok && w.warnings.some((x) => /outside the sourced/.test(x)));
+    assert.ok(w.ok && w.warnings.some((x) => /outside the .* simulator range/.test(x)));
     assert.ok(sim.state.alarms.some((a) => a.id === 'dose_range'));
     assert.equal(sim.administer({ drugId: 'nope', kind: 'bolus', amount: 1 }).blocked, true);
     assert.equal(sim.administer({ drugId: 'propofol', kind: 'bolus', amount: -1 }).blocked, true);
     assert.equal(sim.administer({ drugId: 'propofol', kind: 'infusion', rate: 1000, rateUnit: 'mcg/kg/min' }).blocked, true);
-    const t = sim0(); t.administer({ drugId: 'propofol', kind: 'bolus', amount: 40, amountUnit: 'mg', overSec: 240 });
+    const t = sim0();
+    prepareInduction(t);
+    assert.equal(t.administer({ drugId: 'propofol', kind: 'bolus', amount: 40, amountUnit: 'mg', overSec: 240 }).ok, true);
     runFor(t, 120); const c = t.state.drugs.propofol.cumulative; assert.ok(c > 15 && c < 25, `timed cumulative ${c}`);
     runFor(t, 200); assert.ok(Math.abs(t.state.drugs.propofol.cumulative - 40) < 1e-6);
   });
 
   test(`${name}: scenarios inject and perturb in the expected direction`, () => {
     for (const sc of SCENARIOS) {
-      const sim = sim0(); runFor(sim, 30);
+      const sim = sc.id === 'hemorrhage' ? sim0({}, { plan: { mode: 'MAC', steps: [] } }) : sim0();
+      if (sc.id === 'hemorrhage') {
+        assert.equal(sim.inject(sc.id).ok, false, 'surgical bleeding cannot start before incision');
+        startSedationProcedure(sim);
+      }
+      if (sc.perturbation.armOnExtubation) {
+        assert.equal(sim.inject(sc.id).ok, false, 'extubation complication requires a tube or extubation');
+        continue;
+      }
+      runFor(sim, 30);
       const v0 = { ...sim.state.vitals };
       assert.ok(sim.inject(sc.id).ok, sc.id);
       assert.ok(sc.description && sc.teachingPoint);
       runFor(sim, 200);
       const v = sim.state.vitals;
-      if (sc.id === 'hemorrhage') { assert.ok(v.map < v0.map - 5 && v.hr > v0.hr + 5); }
+      if (sc.id === 'hemorrhage') {
+        const control = sim0({}, { plan: { mode: 'MAC', steps: [] } });
+        startSedationProcedure(control);
+        runFor(control, 230);
+        assert.ok(v.map < control.state.vitals.map - 5 && v.hr > control.state.vitals.hr + 5);
+      }
       if (sc.id === 'vagal_bradycardia') assert.ok(sim.summary().minHr < v0.hr * 0.7);
       if (sc.id === 'anaphylaxis_hypotension') assert.ok(v.map < v0.map - 15);
       if (sc.id === 'light_anesthesia_stimulus') assert.ok(sim.summary().maxHr > v0.hr + 5);
@@ -298,12 +498,21 @@ for (const { name, lib } of LIBS) {
   });
 
   test(`${name}: laryngospasm armed until extubation, broken by succinylcholine/propofol`, () => {
-    const sim = sim0(); give(sim, 'propofol', 'induction'); give(sim, 'rocuronium', 'induction');
-    sim.action('set_fio2:1'); sim.action('secure_airway'); sim.action('start_ventilation'); runFor(sim, 60);
-    sim.inject('laryngospasm_on_extubation'); runFor(sim, 30);
+    const sim = sim0();
+    sim.action('set_fio2:1');
+    induceBlock(sim, 0);
+    for (let i = 0; i < 120 && sim.state.vitals.tofCount > 1; i++) sim.step(1);
+    assert.equal(sim.action('secure_airway').ok, true);
+    runFor(sim, 40);
+    assert.equal(sim.action('confirm_tube').ok, true);
+    assert.equal(sim.inject('laryngospasm_on_extubation').ok, true);
+    runFor(sim, 30);
     assert.ok(sim.state.vitals.spo2 >= 97);
-    sim.administer({ drugId: 'sugammadex', kind: 'bolus', amount: 4 * sim.patient.weightKg, amountUnit: 'mg' }); runFor(sim, 900);
-    sim.action('stop_ventilation'); sim.action('extubate');
+    assert.equal(sim.setPhase('emergence').ok, true);
+    assert.equal(sim.administer({ drugId: 'sugammadex', kind: 'bolus', amount: 4 * sim.patient.weightKg, amountUnit: 'mg' }).ok, true);
+    for (let i = 0; i < 2400 && !sim.extubationReadiness().ready; i++) sim.step(1);
+    const removal = sim.action('extubate');
+    assert.equal(removal.ok, true, removal.message);
     sim.action('set_fio2:0.21'); runFor(sim, 60);
     const sp = sim.state.vitals.spo2;
     assert.ok(sim.state._dummy === undefined);
@@ -313,10 +522,17 @@ for (const { name, lib } of LIBS) {
     assert.ok(sim.state.vitals.spo2 >= sp);
   });
 
-  test(`${name}: TOFR < 0.9 at extubation raises high alarm`, () => {
-    const sim = sim0(); give(sim, 'rocuronium', 'induction'); sim.action('secure_airway'); runFor(sim, 60);
-    sim.action('extubate');
-    assert.ok(sim.state.alarms.some((a) => a.id === 'tofr_extubation' && a.priority === 'high'));
+  test(`${name}: TOFR < 0.9 blocks extubation and leaves ventilation active`, () => {
+    const sim = sim0();
+    induceBlock(sim, 0);
+    for (let i = 0; i < 120 && sim.state.vitals.tofCount > 1; i++) sim.step(1);
+    assert.equal(sim.action('secure_airway').ok, true);
+    assert.equal(sim.setPhase('emergence').ok, true);
+    const removal = sim.action('extubate');
+    assert.equal(removal.ok, false);
+    assert.match(removal.message, /TOF ratio/);
+    assert.equal(sim.state.airway.secured, true);
+    assert.equal(sim.state.airway.ventilated, true);
     assert.equal(sim.summary().extubation.ready, false);
   });
 

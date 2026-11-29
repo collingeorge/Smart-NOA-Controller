@@ -20,6 +20,21 @@ export function basePatient(over = {}) {
 }
 
 export function runFor(sim, sec) { for (let i = 0; i < sec; i++) sim.step(1); return sim.state; }
+
+export function prepareInduction(sim) {
+  if (!sim.state.airway.maskVentilation) {
+    const mask = sim.action('mask_ventilate');
+    if (!mask.ok) throw new Error(mask.message);
+  }
+  const phase = sim.setPhase('induction');
+  if (!phase.ok) throw new Error(phase.message);
+}
+
+export function startSedationProcedure(sim) {
+  for (const result of [sim.setPhase('sedation'), sim.action('confirm_time_out'), sim.action('start_surgery')]) {
+    if (!result.ok) throw new Error(result.message);
+  }
+}
 export function track(sim, sec, fn) { const out = []; for (let i = 0; i < sec; i++) { sim.step(1); out.push(fn(sim.state)); } return out; }
 
 /**

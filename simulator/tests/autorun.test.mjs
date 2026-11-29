@@ -85,7 +85,7 @@ function assertNoRunnerOverrides(c) {
   assert.ok(!c.sim.state.log.some((e) => /despite unmet readiness/.test(e.message)));
 }
 
-const GA_GATES = ['transfer_to_or', 'start_induction', 'secure_airway', 'start_maintenance', 'start_surgery', 'end_surgery', 'begin_emergence', 'extubate'];
+const GA_GATES = ['transfer_to_or', 'start_induction', 'secure_airway', 'confirm_tube', 'start_maintenance', 'start_surgery', 'end_surgery', 'begin_emergence', 'extubate'];
 const MAC_GATES = ['transfer_to_or', 'start_sedation', 'start_procedure', 'end_procedure'];
 const CLINICIAN_CASE_ACTIONS = ['confirm_time_out', 'acknowledge_depth_below_band'];
 
@@ -156,7 +156,7 @@ if (REAL) {
         assert.ok(['minimal', 'awake'].includes(c.sim.state.vitals.sedationLevel));
       }
       // the sequence used the same shared case actions as the manual buttons
-      const expect = tpl.mode === 'GA' ? ['transfer_to_or', 'set_fio2', 'mask_ventilate', 'start_induction', 'secure_airway', 'start_maintenance', 'start_surgery', 'end_surgery', 'begin_emergence', 'extubate']
+      const expect = tpl.mode === 'GA' ? ['transfer_to_or', 'set_fio2', 'mask_ventilate', 'start_induction', 'secure_airway', 'confirm_tube', 'start_maintenance', 'start_surgery', 'end_surgery', 'begin_emergence', 'extubate']
         : ['transfer_to_or', 'set_fio2', 'start_sedation', 'start_procedure', 'end_procedure', 'end_sedation'];
       assert.deepEqual(c.calls.caseActions.filter((a) => !CLINICIAN_CASE_ACTIONS.includes(a)), expect);
       // the WHO time out was confirmed by the user (clinician), never by the runner
@@ -198,7 +198,13 @@ if (REAL) {
             assert.equal(st.current.enabled, ready);
             if (!ready) { sawExtubateDisabled = true; assert.equal(runner.approve('extubate').ok, false); assert.equal(sim.state.airway.secured, true); }
           }
+          if (id === 'confirm_tube' && !st.current.enabled) {
+            assert.equal(sim.action('confirm_tube').ok, false);
+            assert.equal(sim.setPhase('maintenance').ok, false);
+            assert.equal(sim.state.airway.ventilated, true);
+          }
           if (id === 'start_maintenance' && !idleChecked) {
+            assert.equal(sim.state.airway.confirmed, true);
             idleChecked = true; const ph = sim.state.phase;
             for (let i = 0; i < 200; i++) { sim.step(1); runner.tick(); if (runner.state === 'paused') c.userResolves(); }
             assert.equal(sim.state.phase, ph, 'maintenance waits for the clinician');
