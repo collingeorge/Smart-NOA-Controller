@@ -63,7 +63,7 @@ Regulatory status depends on intended use and applicable criteria. An educationa
 ## License
 
 
-Code is licensed under MIT. Intended-use warnings do not add field-of-use restrictions to MIT or guarantee immunity from liability. Third-party materials retain their own rights.
+Copyright © 2025–2026 Collin B. George. Code is licensed under the PolyForm Noncommercial License 1.0.0 (commercial use requires a separate licence from the author); this manuscript and other documentation are licensed under CC BY-NC-ND 4.0. Versions up to 29 November 2026 were released under MIT. Third-party materials retain their own rights.
 
 
 ## References

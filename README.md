@@ -60,7 +60,7 @@ No rate, threshold, or age adjustment is endorsed as a clinical recommendation. 
 
 ## License and author
 
-The software is under the [MIT License](LICENSE). Safety warnings describe intended use; they do not add field-of-use restrictions to MIT or promise immunity from liability. Third-party material retains its own rights.
+Copyright © 2025–2026 Collin B. George. The software is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for study, teaching and noncommercial research; commercial use needs a separate licence from the author. Documentation and other written content are under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). "Smart NOA" is the author's trademark. Versions up to commit `b79ed40` (29 November 2026) were released under MIT. Details, attribution requirements and commercial licensing: [NOTICE.md](NOTICE.md). Third-party material retains its own rights.
 
 Collin B. George, pre-medical student. Independent educational project; no institutional endorsement is claimed.
 

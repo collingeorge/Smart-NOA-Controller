@@ -33,11 +33,11 @@ Parts of this repository were drafted or revised with AI assistance. See `AUTHOR
 
 ## No warranty; limitation of liability
 
-This material is provided **"as is" and "as available," without warranties of any kind**, express or implied, including accuracy, completeness, currency, merchantability, fitness for a particular purpose, and non-infringement. To the fullest extent permitted by law, the author is not liable for any loss, injury, or damage arising from use of, or reliance on, this material. Use is at the user's own risk. These terms supplement, and do not narrow, the warranty disclaimer and limitation of liability in the MIT License (see LICENSE).
+This material is provided **"as is" and "as available," without warranties of any kind**, express or implied, including accuracy, completeness, currency, merchantability, fitness for a particular purpose, and non-infringement. To the fullest extent permitted by law, the author is not liable for any loss, injury, or damage arising from use of, or reliance on, this material. Use is at the user's own risk. These terms supplement, and do not narrow, the warranty disclaimer and limitation of liability in the PolyForm Noncommercial License 1.0.0 (see LICENSE).
 
 ## Corrections
 
 Errors can be reported through GitHub Issues. Corrections are recorded in the repository's release notes.
 
 ---
-© 2025–2026 Collin B. George · Software licensed under the MIT License (see LICENSE), which includes its own warranty disclaimer · Third-party works retain their own terms.
+© 2025–2026 Collin B. George · Software licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE and NOTICE.md), which includes its own warranty disclaimer · Documentation under CC BY-NC-ND 4.0 · Third-party works retain their own terms.
