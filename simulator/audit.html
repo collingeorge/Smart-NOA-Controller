@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Simulator audit | Smart NOA Simulator</title>
+  <title>Testing and audit | Smart NOA Simulator</title>
   <link rel="stylesheet" href="css/simulator.css">
 </head>
 <body>
@@ -12,9 +12,129 @@
     <a href="sources.html">Clinical sources</a>
   </div></header>
   <main id="main" class="container">
-    <h1>Simulator audit</h1>
-    <p>Testing records for the Smart NOA simulator: what was tested, what failed, what was fixed, and what remains untested. Newest first.</p>
+    <h1>Testing and audit</h1>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 30 November 2026 (live release <code>e8b06eb4</code>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
+    <nav class="actions" aria-label="On this page">
+      <a class="btn" href="#current-results">Current results</a>
+      <a class="btn" href="#test-catalog">Test catalog</a>
+      <a class="btn" href="#safety-tests">Safety tests</a>
+      <a class="btn" href="#security-tests">Security tests</a>
+      <a class="btn" href="#audit-history">Audit history</a>
+      <a class="btn" href="#not-tested">Not yet tested</a>
+    </nav>
+
+    <section class="card" id="verify">
+      <h2>How to verify these results</h2>
+      <ul>
+        <li><strong>Automated runs:</strong> every change to the code runs the full test workflow on GitHub. Each run, with its complete log, is public: <a href="https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml">Smart NOA test runs</a>.</li>
+        <li><strong>Website build:</strong> the site is rebuilt and checked by the <a href="https://github.com/collingeorge/CM-2026/actions/workflows/full-html-site.yml">website build workflow</a>, which verifies every source file before publishing.</li>
+        <li><strong>Source and test code:</strong> <a href="https://github.com/collingeorge/Smart-NOA-Controller/tree/main/simulator/tests">simulator tests on GitHub</a>; the same record in text form: <a href="TESTING.md">TESTING.md</a>.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="current-results">
+      <h2>Current results</h2>
+      <div class="table-wrap"><table class="table table--compact">
+        <thead><tr><th scope="col">Area</th><th scope="col">What runs</th><th scope="col">Latest result</th></tr></thead>
+        <tbody>
+          <tr><td>Regression (simulator engine and data)</td><td>384 tests in 30 suites</td><td>384 passed, 0 failed</td></tr>
+          <tr><td>Browser end-to-end</td><td>37 tests in a real browser (Playwright, Chromium)</td><td>37 passed</td></tr>
+          <tr><td>Module syntax</td><td>All 48 browser modules parsed</td><td>Pass</td></tr>
+          <tr><td>Documentation consistency</td><td>Model card and safety diagrams regenerated and compared with the code</td><td>Match</td></tr>
+          <tr><td>Static analysis, JavaScript</td><td>ESLint, including rules that forbid <code>eval</code>, <code>new Function</code> and <code>javascript:</code> URLs</td><td>0 problems</td></tr>
+          <tr><td>Python reference controller</td><td>81 unit tests</td><td>81 passed</td></tr>
+          <tr><td>Static and security analysis, Python</td><td>ruff (including security rules) and bandit</td><td>ruff: all checks passed; bandit: no issues (0 low, 0 medium, 0 high) in 1,933 lines</td></tr>
+          <tr><td>Emergency stress matrix</td><td>1,812 scripted emergency runs, including abusive dosing</td><td>0 safety violations, 0 errors</td></tr>
+          <tr><td>Website build</td><td>Every published source file checked against its recorded SHA-256 fingerprint (419 files); links, anchors and security validation</td><td>Pass</td></tr>
+          <tr><td>Live site, after each deployment</td><td>Every published file compared byte for byte; response headers; hostile imports re-run</td><td>792 of 792 checkable files match; headers present; no hostile import runnable</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="card" id="test-catalog">
+      <h2>Test catalog</h2>
+      <p>The 384 regression tests, by suite. The <a href="TESTING.md">text version</a> describes each suite.</p>
+      <div class="table-wrap"><table class="table table--compact">
+        <thead><tr><th scope="col">Suite</th><th scope="col">Tests</th><th scope="col">What it checks</th></tr></thead>
+        <tbody>
+          <tr><td>sim</td><td>45</td><td>Core engine: dose limits, alarm blocks, airway, ventilation, phase rules</td></tr>
+          <tr><td>additions-2026-11</td><td>35</td><td>Lidocaine pretreatment, IV fluids, antibiotic prophylaxis, templates</td></tr>
+          <tr><td>parity</td><td>31</td><td>Same decisions and messages as the Python reference controller</td></tr>
+          <tr><td>timing-2026-11</td><td>25</td><td>Drug and phase timing; live timing checks of complete runs</td></tr>
+          <tr><td>audit-2026-11</td><td>21</td><td>Regressions for the November clinical and code audits</td></tr>
+          <tr><td>autorun</td><td>20</td><td>Guided and automatic modes never act for the clinician</td></tr>
+          <tr><td>palliative</td><td>18</td><td>Palliative and end-of-life dosing, reviews, sedation documentation gate</td></tr>
+          <tr><td>final-check-2026-11</td><td>17</td><td>Maintenance-hypnotic lockout and final-check fixes</td></tr>
+          <tr><td>interlock-hardening-2026-11</td><td>16</td><td>Interlock holds, sensor fail-safe, suspension, audit log</td></tr>
+          <tr><td>rescue-2026-11</td><td>16</td><td>Advisory rescue never gives a vasopressor by itself</td></tr>
+          <tr><td>dosing, models, drugs</td><td>38</td><td>Dosing rules, pharmacokinetic models, drug-library integrity</td></tr>
+          <tr><td>case-files</td><td>11</td><td>Case import and export; imported doses still pass every plan check</td></tr>
+          <tr><td>depth-advisory (2 suites)</td><td>13</td><td>Text-only depth advisory</td></tr>
+          <tr><td>lidocaine-06c</td><td>10</td><td>IV lidocaine loading limit</td></tr>
+          <tr><td>emergency-stress-2026-11</td><td>9</td><td>Stress-matrix subset and teaching ceilings</td></tr>
+          <tr><td>patient</td><td>9</td><td>Body-weight formulas and derived patient values</td></tr>
+          <tr><td>repeat-dose-guards-2026-11</td><td>8</td><td>Repeat-dose limits and hostile case files</td></tr>
+          <tr><td>earlier audits (1126, 1127, 05l, 05r, 05t)</td><td>32</td><td>Regressions for each earlier audit finding</td></tr>
+          <tr><td>safety-diagrams, debrief-pdf, monitor-summary, published-paths, syntax-check</td><td>10</td><td>Generated diagrams, debrief PDF and worksheets, monitor statistics, no build paths published, module syntax</td></tr>
+          <tr><td><strong>Total</strong></td><td><strong>384</strong></td><td></td></tr>
+        </tbody>
+      </table></div>
+      <p>Plus 37 browser end-to-end tests and 81 Python reference-controller tests.</p>
+    </section>
+
+    <section class="card" id="safety-tests">
+      <h2>Safety tests</h2>
+      <ul>
+        <li><strong>Engine rules:</strong> dose and rate ceilings in every unit; repeat-dose teaching limits that need a logged one-dose confirmation; label repeat intervals; contraindication locks; interlock holds that never restart on their own; guided and automatic modes that never confirm an override; extubation blocked until readiness is met.</li>
+        <li><strong>Combinations:</strong> all 1,081 pairs of 47 patient flags across 42 regimens (45,402 checks) and 28,896 ordered action pairs (release 07e audit).</li>
+        <li><strong>Stress:</strong> 1,812 emergency runs across patients, rescue policies and sensor-fault or hold combinations, including deliberately abusive dosing: 0 safety violations. <a href="EMERGENCY_STRESS.md">Stress report</a>.</li>
+        <li><strong>Parity:</strong> the web engine and the Python controller make the same interlock decisions (31 parity tests and 81 Python tests).</li>
+      </ul>
+    </section>
+
+    <section class="card" id="security-tests">
+      <h2>Software security tests</h2>
+      <ul>
+        <li><strong>Hostile case files:</strong> 1,650 files with oversized doses and unit tricks, 200-repeat files for every drug, prototype-pollution keys, forged approvals, 17 implausible patients and broken timing. All refused or blocked; re-run on the live site with 462 imports, none runnable.</li>
+        <li><strong>Direct engine commands</strong> bypassing the screens (absurd, negative, NaN and wrong-unit doses): all refused.</li>
+        <li><strong>Code analysis:</strong> ESLint forbids <code>eval</code>, implied eval, <code>new Function</code> and <code>javascript:</code> URLs, and requires text-only rendering helpers (0 findings). Python: bandit and ruff security rules (0 findings).</li>
+        <li><strong>Website build:</strong> hostile-HTML sanitisation, security-header presence and JavaScript syntax are checked on every build; every published source file must match its recorded SHA-256 fingerprint.</li>
+        <li><strong>Live site:</strong> Content-Security-Policy (<code>script-src 'self'</code>, no framing, no plugins, no form posts), <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, HSTS, COOP, Permissions-Policy and Referrer-Policy present. Test hooks are absent in production. See also the <a href="/pages/WEBSITE_SECURITY_REVIEW">website security review</a>.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="manual-checks">
+      <h2>Manual checks on the live site</h2>
+      <p>29 November 2026, in a browser: two full guided general-anaesthesia cases; the debrief PDF with its instructor rubric and worksheet; manual propofol dosing up to the repeat-dose limit and its one-dose confirmation; the induction timing gate; six real files through the import dialog; export and re-import; the palliative pain module over six simulated days; and the end-of-life sedation gate. All behaved as designed.</p>
+    </section>
+
+    <section class="card" id="audit-history">
+      <h2>Audit history</h2>
+      <div class="table-wrap"><table class="table table--compact">
+        <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
+        <tbody>
+          <tr><td>29–30 Nov 2026</td><td><a href="AUDIT-2026-11-29.md">Audit record</a></td><td>Regression, safety and penetration-style testing; 7 findings fixed (including no limit on repeated doses for 11 drugs); automated browser, Python and code-analysis checks added. Details below.</td></tr>
+          <tr><td>27 Nov 2026</td><td><a href="AUDIT_2026-11.md">Audit log</a></td><td>Review of 06b: repeated IV lidocaine loading and a double-counted overlap message, both fixed</td></tr>
+          <tr><td>26 Nov 2026</td><td><a href="AUDIT_2026-11.md">Audit log</a></td><td>External audit: three findings fixed</td></tr>
+          <tr><td>Release 07e</td><td><a href="AUDIT-07E.md">Audit record</a></td><td>Pairwise flag and action-order audit. Details below.</td></tr>
+          <tr><td>November 2026</td><td><a href="AUDIT_2026-11.md">Audit log</a></td><td>05l, 05r and 05t code audits, interlock hardening, stress matrix and timing review, each with regression tests</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="card" id="not-tested">
+      <h2>Not yet tested or reviewed</h2>
+      <ul>
+        <li>No clinician or instructor has reviewed the repeat-dose limits, the palliative worksheet criteria, or the simulator's dosing.</li>
+        <li>Three or more interacting patient flags, and action sequences longer than pairs, are not exhaustively tested.</li>
+        <li>330 stress runs end at a correct set-up refusal, so the sickest example patients have fewer emergency runs.</li>
+        <li>Automated browser tests use Chromium only; Firefox, Safari and a screen-reader audit have not been done.</li>
+        <li>21 source pages behind publisher bot checks were not re-opened in the last link check.</li>
+        <li>bandit reported 8 skipped files in its first automated run; which files, and why, has not yet been confirmed.</li>
+        <li>No independent penetration test. These checks cover the published files, headers and the simulator's inputs; anyone can alter their own copy of a web page with browser developer tools.</li>
+      </ul>
+    </section>
 
     <section class="card" id="audit-2026-11-29">
       <h2>29 November 2026 — regression, safety and penetration-style testing</h2>
