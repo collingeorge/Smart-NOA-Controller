@@ -1,13 +1,18 @@
 name: Simulator tests
-# Runs the web simulator's regression suite and the Playwright browser smoke test on every push to main.
+# Regression, safety and software-security checks for the web simulator and the Python reference controller,
+# run on every push to main. Results are public on the repository's Actions tab and summarized in
+# simulator/TESTING.md and on the simulator's audit page (/simulator/audit).
 # EDUCATIONAL SIMULATION — fictional patients — not a medical device.
 on:
   push:
     branches: [main]
     paths:
       - "simulator/**"
-      - "SAFETY_DESIGN.md"
+      - "*.py"
       - "config.yaml"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - "SAFETY_DESIGN.md"
       - ".github/workflows/simulator-tests.yml"
   workflow_dispatch:
 permissions:
@@ -17,6 +22,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
+    name: Web simulator — regression and browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -38,3 +44,34 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Browser smoke test
         run: node --test tests/ui.smoke.mjs
+
+  lint:
+    name: Web simulator — static analysis (ESLint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Install pinned dev dependencies (package-lock.json)
+        run: npm ci --ignore-scripts
+      - name: ESLint
+        run: npx eslint -c eslint.config.mjs .
+
+  python:
+    name: Python reference controller — unit tests and security analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Python version
+        run: python3 --version
+      - name: Install pinned tools
+        run: python3 -m pip install --disable-pip-version-check "PyYAML==6.0.2" "ruff==0.8.4" "bandit==1.8.0"
+      - name: Unit tests (unittest)
+        run: python3 -m unittest discover -p "test_*.py" -v
+      - name: Lint (ruff)
+        run: python3 -m ruff check .
+      - name: Security analysis (bandit)
+        run: python3 -m bandit -c pyproject.toml -r .
