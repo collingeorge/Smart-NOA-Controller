@@ -18,18 +18,18 @@ const setup = {
 
 test('the two assessment cases build valid plans and survive a case-file round trip', () => {
   for (const id of ['prophylaxis_allergy', 'difficult_airway_osa']) {
-    const example = EXAMPLE_PATIENTS.find((item) => item.id === id);
-    const patient = derivePatient(example.patient, { library: lib });
-    const context = { ...ctx, patient };
-    const built = buildPlan(EXAMPLE_PLANS.find((item) => item.patientId === id), patient, lib).plan;
-    const { plan } = decodeCase(encodeCase({ module: 'periop', patient: example.patient, plan: built }), lib);
+    const exCase = EXAMPLE_PATIENTS.find((item) => item.id === id);
+    const exPatient = derivePatient(exCase.patient, { library: lib });
+    const context = { ...ctx, patient: exPatient };
+    const built = buildPlan(EXAMPLE_PLANS.find((item) => item.patientId === id), exPatient, lib).plan;
+    const { plan } = decodeCase(encodeCase({ module: 'periop', patient: exCase.patient, plan: built }), lib);
     assert.equal(planIssues(context, { ...plan, steps: stepsFromBuiltPlan(context, plan, { preserveRates: true }) }).errors, 0, id);
-    assert.ok(example.objective);
+    assert.ok(exCase.objective);
     if (id === 'prophylaxis_allergy') {
       assert.equal(plan.steps.find(({ kind }) => kind === 'antibiotic').drugId, 'clindamycin');
     } else {
       assert.equal(plan.mode, 'MAC');
-      assert.equal(example.patient.airway.difficultHistory, true);
+      assert.equal(exCase.patient.airway.difficultHistory, true);
     }
   }
 });
@@ -70,11 +70,11 @@ test('imported excessive doses, rates and incompatible regimens block Run', () =
 
 test('palliative setup preserves its scenario and discards imported approval and runtime state', () => {
   for (const module of ['pain', 'eol']) {
-    const example = PALLIATIVE_CASES.find((item) => item.module === module);
-    const text = encodeCase({ module, exampleId: example.id, patient: example.patient,
-      plan: { ...example.plan, ack: true, sim: { playing: true } } });
+    const palCase = PALLIATIVE_CASES.find((item) => item.module === module);
+    const text = encodeCase({ module, exampleId: palCase.id, patient: palCase.patient,
+      plan: { ...palCase.plan, ack: true, sim: { playing: true } } });
     const result = decodeCase(text, lib);
-    assert.equal(result.exampleId, example.id);
+    assert.equal(result.exampleId, palCase.id);
     assert.equal(result.plan.ack, false);
     assert.equal(result.plan.sim, undefined);
   }

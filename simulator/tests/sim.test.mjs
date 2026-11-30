@@ -7,6 +7,8 @@ import { CompartmentModel, VolatileModel, fitCalibrated, curveMetrics, macForAge
 import { severinghaus } from '../engine/physiology.js';
 import { AlarmManager } from '../engine/alarms.js';
 import { buildTemplatePlan } from '../engine/templates.js';
+import { SCENARIOS, EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan, overSecFromTiming } from '../data/scenarios.js';
+import { basePatient, LIBS, runFor, track, prepareInduction, startSedationProcedure } from './helpers.mjs';
 
 test('an active oxygen-monitor fault blocks a new propofol dose', () => {
   const sim = createSimulation({ patient: derivePatient(basePatient()), plan: { mode: 'MAC', steps: [] } });
@@ -147,8 +149,6 @@ test('induction paralysis is blocked during an active oxygen alarm, including af
   }
   assert.equal(sim.state.airway.maskVentilation, true);
 });
-import { SCENARIOS, EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan, overSecFromTiming } from '../data/scenarios.js';
-import { basePatient, LIBS, runFor, track, prepareInduction, startSedationProcedure } from './helpers.mjs';
 
 // ------------------------------------------------------------------ PK sanity
 test('PK: bolus rises then falls, never negative, mass balance holds', () => {
@@ -292,7 +292,7 @@ for (const { name, lib } of LIBS) {
     assert.ok(obese < preox, `obese ${obese} vs ${preox}`);
   });
 
-  const induceBlock = (sim, settleSec = 300) => {
+  function induceBlock(sim, settleSec = 300) {
     prepareInduction(sim);
     assert.equal(give(sim, 'propofol', 'induction').ok, true);
     for (let i = 0; i < 120 && sim.state.vitals.depthIndex > 60; i++) sim.step(1);
@@ -300,7 +300,7 @@ for (const { name, lib } of LIBS) {
     const paralysis = give(sim, 'rocuronium', 'induction');
     assert.equal(paralysis.ok, true, paralysis.reasons.join('; '));
     runFor(sim, settleSec);
-  };
+  }
 
   test(`${name}: rocuronium drops TOF; sugammadex restores TOFR ≥ 0.9; neostigmine ineffective at deep block`, () => {
     const sim = sim0(); induceBlock(sim);

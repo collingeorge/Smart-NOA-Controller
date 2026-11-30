@@ -11,7 +11,7 @@ import { recommend } from '../engine/dosing.js';
 import { EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan } from '../data/scenarios.js';
 import { TECHNIQUE_TEMPLATES } from '../data/templates.js';
 import { buildTemplatePlan, templateOptions } from '../engine/templates.js';
-import { selectProphylaxis, evaluateWindow, redoseStatus, PROPHYLAXIS_CONFIG } from '../engine/prophylaxis.js';
+import { selectProphylaxis, evaluateWindow, redoseStatus } from '../engine/prophylaxis.js';
 import { createAutoRunner } from '../engine/autorun.js';
 import { NOA_CONFIG } from '../engine/interlocks.js';
 
