@@ -205,9 +205,9 @@ function openCaseFiles(button) {
     ? { module, patient: store.patientInput, plan: exportPlan(store.plan) }
     : palliativeCaseDraft());
   report.onclick = () => {
-    const button = document.querySelector('#main [data-debrief-pdf]');
-    if (!button) { status.textContent = 'Open the completed case debrief first.'; return; }
-    button.click();
+    const pdfButton = document.querySelector('#main [data-debrief-pdf]');
+    if (!pdfButton) { status.textContent = 'Open the completed case debrief first.'; return; }
+    pdfButton.click();
     status.textContent = 'Debrief PDF downloaded.';
   };
   importButton.onclick = async () => {

@@ -276,8 +276,8 @@ export function checkStep(c, step, allSteps) {
       const lim = lr && lr.dose ? lr.dose.range.max : null;
       const total = allSteps.filter((s) => s.drugId === 'lidocaine' && s.kind === 'bolus' && s.regimenKey !== LIDOCAINE_RULES.PRETREATMENT_REGIMEN && isNum(s.amount)).reduce((a, s) => {
         try {
-          const amount = convertAmount(s.amount, s.amountUnit || drug.amountUnit, drug.amountUnit);
-          return isNum(amount) && amount > 0 ? a + amount : a;
+          const amt = convertAmount(s.amount, s.amountUnit || drug.amountUnit, drug.amountUnit);
+          return isNum(amt) && amt > 0 ? a + amt : a;
         } catch { return a; } // The invalid step reports its own unit error.
       }, 0);
       if (isNum(lim) && total > lim + 1e-9) errors.push({ text: `Blocked: planned IV lidocaine loading totals ${roundSig(total)} mg, above the consensus limit of 1.5 mg/kg ideal body weight = ${roundSig(lim)} mg for this patient (one loading allowance per case is a simulator convention).` });

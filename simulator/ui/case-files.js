@@ -3,6 +3,7 @@ import { validatePalliative } from '../engine/palliative.js';
 import { EXAMPLE_PATIENTS } from '../data/scenarios.js';
 import { PALLIATIVE_CASES, PALLIATIVE_OPIOIDS } from '../data/palliative.js';
 import { getDrugById, phasesFor } from './plan-model.js';
+import { add } from './dom.js';
 
 export const MAX_CASE_BYTES = 256 * 1024;
 const format = 'smart-noa.case';
@@ -79,7 +80,7 @@ export function downloadText(name, text, type = 'text/plain') {
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
-  document.body.append(link);
+  add(document.body, link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
