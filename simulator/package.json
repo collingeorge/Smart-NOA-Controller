@@ -1,6 +1,8 @@
 {
   "name": "smart-noa-web-simulator",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": "Collin B. George",
   "type": "module",
   "description": "Educational browser simulation (fictional patients). Not a medical device. Dev tooling (eslint, playwright for test:ui) is not needed to run the site.",
   "scripts": {
