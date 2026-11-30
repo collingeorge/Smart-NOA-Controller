@@ -8,6 +8,9 @@ extend-exclude = ["simulator", "venv", ".venv"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "B", "UP", "I", "SIM", "C4", "S"]
+# UP038 (isinstance(x, (int, float)) -> int | float) is a style preference with no behavioural or security effect;
+# ruff itself later deprecated it. Recorded as an accepted exception when CI first ran ruff (29 Nov 2026).
+ignore = ["UP038"]
 
 [tool.ruff.lint.per-file-ignores]
 # S101: plain `assert` is the idiom of unittest-style test modules; tests are not shipped code.
