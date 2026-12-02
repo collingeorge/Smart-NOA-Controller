@@ -107,6 +107,16 @@ Choose **Palliative pain management** or **End-of-life care** with the module bu
 
 Code: `data/palliative.js`, `engine/palliative.js`, `ui/palliative.js`; tests `tests/palliative.test.mjs` and the palliative block of `tests/ui.smoke.mjs`; sources in `SOURCES.md` → "Palliative and end-of-life modules (S100–S120)"; every value in `MODEL_CARD.md` → "Palliative and end-of-life modules".
 
+## Airway management module (in development, December 2026)
+
+A fourth module, **Airway management**, teaches unanticipated difficult tracheal intubation in adults with fictional patients. It follows the Difficult Airway Society 2025 structure: Plan A tracheal intubation, Plan B supraglottic airway, Plan C facemask ventilation and Plan D emergency front-of-neck airway (Ahmad et al., *Br J Anaesth* 2026;136:283–307). Design, scope and the source register are in [`docs/AIRWAY_MODULE_DESIGN.md`](../docs/AIRWAY_MODULE_DESIGN.md).
+
+- **The sequence:** preoxygenate (awake patient, facemask), induce, intubate, confirm with waveform capnography, then ventilate. A checklist ticks off each step as the engine records it.
+- **Monitoring:** live SpO2, HR, EtCO2, peak/plateau pressure and exhaled tidal volume, with rolling capnogram, plethysmograph and airway-pressure traces and a short note on what each one shows. The screen never says where a tube went: the learner reads it from the capnogram.
+- **Safety rules:** each plan change needs a logged declaration of failure; front-of-neck access stays locked until "can't intubate, can't oxygenate" is declared; an airway counts as secured only after the CO2 waveform confirms ventilation; an oesophageal tube raises "No CO2 waveform".
+- **Ventilator:** volume and pressure control on a single-compartment lung model, tidal volume per kg predicted body weight, and alarms for disconnection, high pressure and low exhaled volume. Setting ranges are simulator limits, not recommendations.
+- **Sources:** guideline numbers whose full text has not been read yet (attempt limits, lung-protective ventilator defaults) are shown as pending and are not enforced. Laryngoscopy outcomes and the physiology are illustrative.
+
 ## Where doses come from
 
 Every dose, range, ceiling, threshold and score cut-off comes from `data/drugs.js`. Each value traces to an entry in its `SOURCES` registry: FDA prescribing information, a society guideline or consensus statement, or, for scores and weight formulas, the original paper. The human-readable registry is `SOURCES.md`. It also records how each source was checked, which drugs were left out and why, and the illustrative model assumptions. Source tags such as `[S7]` in the UI open the Sources panel at that entry. The auto-filled default within a range is a simulator convention (usually the label's stated usual dose or the lower bound), not a recommendation.

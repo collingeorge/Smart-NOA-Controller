@@ -14,6 +14,7 @@ import { renderDebrief } from './debrief.js';
 import { exportPlan, planIssues, stepsFromBuiltPlan, setLockoutRemoved } from './plan-model.js';
 import { notModeled } from './labels.js';
 import { renderModelCard, loadModelAssumptions, assumptionsList, AI_DISCLOSURE, TOOL_DESCRIPTION } from './model-card.js';
+import { renderAirway, stopAirway, airwaySnapshot, airwayTest, startAirwayCase } from './airway.js';
 import { pal, renderPalliative, setPalModule, stop as stopPalliative, renderEthics, palSnapshot, palliativeCaseDraft, defaultPalliativePlan } from './palliative.js';
 import { PALLIATIVE_CASES } from '../data/palliative.js';
 import { derivePalliative } from '../engine/palliative.js';
@@ -112,6 +113,7 @@ function go(n) {
 
 function render() {
   const main = document.getElementById('main');
+  if (store.module === 'airway') { current = renderAirway(main) || null; main.dataset.step = 'airway'; return; }
   if (store.module !== 'periop') { renderPalliative(main); main.dataset.step = `pal-${pal.step}`; return; }
   const views = { 1: renderPatient, 2: renderAssessment, 3: renderPlan, 4: renderMonitor, 5: renderDebrief };
   current = views[store.step](ctx, main) || null;
@@ -122,20 +124,20 @@ function rerender() { if (current && current.leave) current.leave(); current = n
 
 /** Module chooser: Perioperative (existing) | Palliative pain management | End-of-life care. */
 function setModule(m) {
-  if (!['periop', 'pain', 'eol'].includes(m)) return;
+  if (!['periop', 'pain', 'eol', 'airway'].includes(m)) return;
   if (current && current.leave) current.leave();
   current = null;
-  stopPalliative();
-  if (m !== 'periop') setPalModule(m);
+  stopPalliative(); stopAirway();
+  if (m === 'pain' || m === 'eol') setPalModule(m);
   store.module = m;
-  const palOn = m !== 'periop';
+  const palOn = m === 'pain' || m === 'eol';
   document.getElementById('pal-banner').hidden = !palOn;
   document.getElementById('open-ethics').hidden = !palOn;
-  document.querySelector('.stepper').hidden = palOn;
+  document.querySelector('.stepper').hidden = m !== 'periop';
   for (const b of document.querySelectorAll('[data-module]')) b.setAttribute('aria-pressed', String(b.dataset.module === m));
   render();
   const t = document.getElementById('step-title'); if (t) t.focus();
-  announce(`Module: ${{ periop: 'Perioperative', pain: 'Palliative pain management', eol: 'End-of-life care' }[m]}.`);
+  announce(`Module: ${{ periop: 'Perioperative', pain: 'Palliative pain management', eol: 'End-of-life care', airway: 'Airway management' }[m]}.`);
 }
 
 function refreshStepper() {
@@ -386,6 +388,10 @@ try {
       /** Palliative modules: plain-data snapshot, step-driven clock, synchronous advance by `min` simulated minutes. */
       pal: () => palSnapshot(),
       palTestClock: (on) => { pal.testClock = !!on; return pal.testClock; },
+      airway: () => airwaySnapshot(),
+      airwayClock: (on) => airwayTest.clock(on),
+      airwayAdvance: (sec) => airwayTest.advance(sec),
+      airwayCase: (id, seed) => startAirwayCase(id, seed),
       palAdvance: (min) => (typeof pal.testAdvance === 'function' && pal.step === 3 ? (pal.testAdvance(min), palSnapshot()) : null),
     });
   }

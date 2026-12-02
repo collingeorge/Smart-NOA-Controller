@@ -1,6 +1,6 @@
 # Smart NOA: airway management module (design draft for owner review)
 
-Status: **design approved by the owner (2 Dec 2026); engine phase in progress** (`engine/airway.js`, `engine/ventilator.js`, `engine/waveforms.js`, `engine/airway-session.js`, `data/airway.js`, `tests/airway-engine.test.mjs`). Guideline numbers whose full text has not been read stay `pending_source` and are not enforced. Educational simulation with fictional adult patients only. Not a medical device, not medical advice, not clinically validated. Nothing here is a clinical standard; every number the engine uses comes from a source quoted verbatim in `SOURCES.md` or is labelled a simulator convention.
+Status: **design approved by the owner (2 Dec 2026); engine built (PR #35); airway screen built (`ui/airway.js`, module button "Airway management", UI smoke test)** (`engine/airway.js`, `engine/ventilator.js`, `engine/waveforms.js`, `engine/airway-session.js`, `data/airway.js`, `tests/airway-engine.test.mjs`). Guideline numbers whose full text has not been read stay `pending_source` and are not enforced. Educational simulation with fictional adult patients only. Not a medical device, not medical advice, not clinically validated. Nothing here is a clinical standard; every number the engine uses comes from a source quoted verbatim in `SOURCES.md` or is labelled a simulator convention.
 
 ## 1. Purpose and audience
 
