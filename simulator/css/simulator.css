@@ -464,3 +464,10 @@ select.input { padding-right: 1.8rem; }
 .advisory__cross { margin: .3rem 0; padding: .3rem .5rem; border-left: 3px solid #c1a36c; }
 .advisory__foot { margin: .4rem 0 .2rem; }
 .auto-panel .btn-row .btn { white-space: normal; max-width: 100%; }
+/* Airway management module */
+.aw-traces { display: grid; gap: .35rem; margin: .6rem 0; }
+.aw-trace { display: block; width: 100%; height: 80px; background: #081a26; border: 1px solid var(--hmi-line); border-radius: 6px; }
+.tile--alarm { border-color: var(--al-high-hmi); }
+.seq-done { color: var(--muted); }
+#aw-status { font-weight: 600; }
+

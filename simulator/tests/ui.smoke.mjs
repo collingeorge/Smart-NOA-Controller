@@ -1180,6 +1180,31 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       }
     });
 
+    await t.test('airway module: plans, capnography gate, ventilator and the no-CO2 alarm (fictional cases, seeded)', async () => {
+      await page.click('#mod-airway'); await page.waitForSelector('#aw-capno');
+      await page.evaluate(() => { window.__smartNoa.airwayClock(true); window.__smartNoa.airwayCase('healthy_adult', 1); });
+      const awAdv = (n) => page.evaluate((x) => window.__smartNoa.airwayAdvance(x), n);
+      const vent = async () => { for (const [id, v] of [['aw-vt', '7'], ['aw-rr', '12'], ['aw-peep', '5'], ['aw-fio2', '1'], ['aw-ie', '0.5'], ['aw-palarm', '35'], ['aw-pinsp', '15']]) await page.fill(`#${id}`, v); await page.click('#aw-vent-set'); await page.click('#aw-vent-start'); };
+      assert.ok(await page.isDisabled('#aw-attempt'), 'no laryngoscopy before induction');
+      await page.click('#aw-preox'); await awAdv(180); await page.click('#aw-induce');
+      assert.ok(await page.isDisabled('#aw-sga'), 'supraglottic airway is Plan B');
+      await page.selectOption('#aw-lary', 'video'); await page.click('#aw-attempt'); await vent();
+      let s = await awAdv(60);
+      assert.ok(s.secured, 'capnography-confirmed tracheal tube'); assert.ok(s.vitals.spo2 >= 94); assert.equal(await page.textContent('#aw-status'), 'Airway secured (capnography confirmed)');
+      assert.equal(s.traceLengths.co2, 150, 'rolling 15 s capnogram');
+      await page.evaluate(() => window.__smartNoa.airwayCase('difficult_airway', 2));
+      await page.click('#aw-preox'); await awAdv(180); await page.click('#aw-induce'); await page.click('#aw-attempt'); await vent();
+      s = await awAdv(45);
+      assert.equal(s.secured, false, 'an oesophageal tube is never secured'); assert.ok(s.events.includes('no_co2_trace'));
+      assert.match(await page.textContent('#aw-alarms'), /No CO2 waveform: assume the device is not in the airway/);
+      await page.click('#aw-remove'); await page.click('#aw-fail'); assert.equal((await awAdv(1)).plan, 'B');
+      assert.ok(await page.isDisabled('#aw-fona'), 'front-of-neck access locked before the CICO declaration');
+      await page.click('#aw-cico'); assert.equal((await awAdv(1)).plan, 'D'); assert.ok(await page.isEnabled('#aw-fona'));
+      await page.setViewportSize({ width: 390, height: 844 }); assert.ok(await noHScroll(page), 'airway screen at 390 px'); await shot(page, 'phone-airway.png', false);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.click('#mod-periop'); await page.waitForSelector('#stepper-1');
+    });
+
     await t.test('no page-level horizontal overflow at 390 px', async () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.click('#mod-periop'); await page.waitForSelector('#stepper-1');
