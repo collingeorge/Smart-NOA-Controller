@@ -7,8 +7,8 @@
   "files": [
     {
       "path": "README.md",
-      "bytes": 9197,
-      "sha256": "6b3605a59f8ca17b5ef32bb2e9dc8b0878f50e263e02684894dd25ebb596e6f0"
+      "bytes": 10051,
+      "sha256": "6a84db4d461f8555c9fede8ddac8d6473f79ce638e8da4471622d20cc6e6fd6c"
     },
     {
       "path": "CASE_EXAMPLE_STANDARD.md",
@@ -22,8 +22,8 @@
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 4542,
-      "sha256": "405bd18b8781ffc5d47b68f296c9d1db1abdbd97f8af7ca6b529418ff4801a67"
+      "bytes": 6888,
+      "sha256": "8ed01b98898ef1503729044d1f636af5d4e6a3ab0b305e1d00741f5b7e310026"
     },
     {
       "path": "START_HERE.md",

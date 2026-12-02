@@ -33,8 +33,8 @@
     },
     {
       "path": "CITATION.cff",
-      "bytes": 487,
-      "sha256": "aa657293ec00a0b14308b4bf62caee209b2d71afe19c2216b72968ff9d02d7e7"
+      "bytes": 512,
+      "sha256": "698b0771e8241d93699980d7853cd77c871f4cbf0503da31edcb1b4d83cf1656"
     },
     {
       "path": "CLINICAL_EXAMPLE_INDEX.md",
@@ -48,8 +48,8 @@
     },
     {
       "path": "DISCLAIMER.md",
-      "bytes": 3180,
-      "sha256": "2deccac1716552800ae5e215f4176ebeaad7e9b7d36b34fdf8e7d6b0f023770d"
+      "bytes": 3283,
+      "sha256": "098ab4cc53ab8e2cc6d588d23d67586c564d5a01a37855f1fc01c6a15716988f"
     },
     {
       "path": "DOCUMENT_BUILD.json",
@@ -58,8 +58,8 @@
     },
     {
       "path": "EXAMPLES_MANIFEST.json",
-      "bytes": 1296,
-      "sha256": "52485fd8438b683e073e2e3188ef0526e869206ff3240c1ed440556d9cdf1a9b"
+      "bytes": 1297,
+      "sha256": "3d6e1b62d553933ae9b9feeaf75e9e3a6e00b19e98effbf204da7ae85b8e0f68"
     },
     {
       "path": "EXAMPLE_RESULTS.json",
@@ -78,13 +78,13 @@
     },
     {
       "path": "LICENSE",
-      "bytes": 1071,
-      "sha256": "74631de0ea0bc3c1c5e07712086468e3e1c95201a71135ea456c082162695640"
+      "bytes": 4981,
+      "sha256": "e0a8cc1c294545a065eac75a75e679ea722f58b103ab4b09c412e9037422d14b"
     },
     {
       "path": "MANUSCRIPT.md",
-      "bytes": 4636,
-      "sha256": "de450260a77e42845345688a2c8123c0fd92240c8794183d1d1536a62911033c"
+      "bytes": 4806,
+      "sha256": "5e953e8d91e33d915cff5e0cfd458f4a66d2b5767bb70a497e25497700482b94"
     },
     {
       "path": "PROVENANCE.md",
@@ -98,18 +98,18 @@
     },
     {
       "path": "README.md",
-      "bytes": 9197,
-      "sha256": "6b3605a59f8ca17b5ef32bb2e9dc8b0878f50e263e02684894dd25ebb596e6f0"
+      "bytes": 10051,
+      "sha256": "6a84db4d461f8555c9fede8ddac8d6473f79ce638e8da4471622d20cc6e6fd6c"
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 4542,
-      "sha256": "405bd18b8781ffc5d47b68f296c9d1db1abdbd97f8af7ca6b529418ff4801a67"
+      "bytes": 6888,
+      "sha256": "8ed01b98898ef1503729044d1f636af5d4e6a3ab0b305e1d00741f5b7e310026"
     },
     {
       "path": "SAFETY_DESIGN.md",
-      "bytes": 36205,
-      "sha256": "6f76a16660d3b4b28e9fc3cedf29c4f93ca9e2648c74365dbd96056b543cef52"
+      "bytes": 37350,
+      "sha256": "b220376d9d6e3b55ecf3c6b9ab1819b0eb735b5b3815e7043cd02ad9d0e87fcc"
     },
     {
       "path": "START_HERE.md",
@@ -133,8 +133,8 @@
     },
     {
       "path": "main.tex",
-      "bytes": 4699,
-      "sha256": "7a3b36d31750e4cb1ae2a1f819b3522b28c296720693fdce368515b20a0eeffd"
+      "bytes": 4878,
+      "sha256": "df163bbe7ad0dd0ca8122005e922329c42760fc69c6a07a644774bf80364eb97"
     },
     {
       "path": "requirements.txt",
