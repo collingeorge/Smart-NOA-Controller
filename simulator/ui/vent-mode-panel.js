@@ -47,7 +47,7 @@ export function createVentModePanel({ ctl, vent, prefix, setMode, approve, decli
   const el = h('div', { class: 'hmi-panel', id: id('panel'), 'aria-labelledby': id('h') },
     h('h4', { id: id('h') }, 'Ventilation mode'),
     h('div', { class: 'field field--sm' }, h('label', { class: 'label', for: id('mode') }, 'Mode'), modeSel), policyField, targetsBox,
-    h('p', { class: 'hint hint--hmi' }, 'Every target and bound is yours: nothing is pre-filled or recommended (lung-protective and monitoring targets are pending source verification). The modes only change the rate, tidal volume or inspiratory pressure, and FiO2, inside your bounds; they never change the airway, never confirm the tube and never extubate. They hand control back on a disconnection, no-CO2 or high-pressure alarm, a lost SpO2 reading, or SpO2 below your floor with FiO2 at its upper bound. Any manual change ends guided or automatic mode. Every proposal and change is logged.'),
+    h('p', { class: 'hint hint--hmi' }, 'Every target and bound is yours: nothing is pre-filled, as alarm limits should be set to patient-specific values [M1]. For the tidal-volume bounds, the lung-protective consensus starts at 6–8 mL/kg predicted body weight [V1]. The modes only change the rate, tidal volume or inspiratory pressure, and FiO2, inside your bounds; they never change the airway, never confirm the tube and never extubate. They hand control back on a disconnection, no-CO2 or high-pressure alarm, a lost SpO2 reading, or SpO2 below your floor with FiO2 at its upper bound. Any manual change ends guided or automatic mode. Every proposal and change is logged.'),
     h('div', { class: 'btn-row' }, startBtn), out, status, pendingBox);
   sync();
 

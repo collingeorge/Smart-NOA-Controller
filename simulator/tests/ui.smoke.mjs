@@ -288,7 +288,8 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.match(await page.textContent('#awv-vm-status'), /^Manual/, 'a manual change ends automatic mode');
       assert.equal(await page.inputValue('#awv-vm-mode'), 'manual', 'the mode dropdown follows the hand-back'); assert.ok(await page.isHidden('#awv-vm-targets'));
       { const src = await page.context().newPage(); await src.goto(new URL('sources.html', page.url()).href); await src.waitForSelector('#src-A1');
-        assert.match(await src.textContent('#airway-source-register'), /Difficult Airway Society 2025[\s\S]*Abstract read/); assert.equal(await src.locator('#airway-source-register article.source').count(), 8); await src.close(); }
+        assert.match(await src.textContent('#airway-source-register'), /Difficult Airway Society 2025[\s\S]*Abstract read/); assert.equal(await src.locator('#airway-source-register article.source').count(), 8);
+        assert.match(await src.textContent('#src-V1'), /Full text read[\s\S]*Quoted verbatim[\s\S]*6–8 ml kg−1 predicted body weight/); assert.match(await src.textContent('#src-A3'), /Critically ill adults only/); await src.close(); }
       await page.click('#mon-view-anesthesia'); assert.ok(!(await page.isVisible('#awv')), 'Anesthesia view hides the airway monitor');
       await page.click('#mon-view-airway'); assert.ok(await page.isVisible('#awv')); assert.ok(!(await page.isVisible('#mon-charts')), 'Airway view hides the anaesthesia charts'); await shot(page, '4-run-airway-view.png');
       assert.ok(await page.isVisible('#ph-endsurgery') || await page.isVisible('#aw-fio2'), 'case controls stay available in Airway view');

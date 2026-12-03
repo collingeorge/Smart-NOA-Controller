@@ -102,7 +102,7 @@ function refresh() {
   fill(els.seq, h('ol', { class: 'list' }, sequence().map((x) => h('li', { class: x.done ? 'seq-done' : '' }, `${x.done ? '✓ ' : ''}${x.text}`))));
   fill(els.log, c.events.length ? h('ol', { class: 'list list--tight' }, c.events.slice(-14).map((e) => h('li', {}, `${fmtClock(e.tSec)} · ${e.message}`))) : h('p', { class: 'hint' }, 'Nothing yet.'));
   const att = c.attempts; const lim = AIRWAY_RULES.MAX_INTUBATION_ATTEMPTS;
-  setText(els.attempts, `Plan A attempts: ${att.A}${lim.value === null ? ' (the guideline limit is pending source verification: counted, not enforced)' : ` of ${lim.value}`} · Plan B: ${att.B} · Plan C: ${att.C} · Plan D: ${att.D}`);
+  setText(els.attempts, `Plan A attempts: ${att.A}${lim.value === null ? ' (the elective-adult limit is pending the DAS 2025 full text: counted, not enforced)' : ` of ${lim.value}`} · Plan B: ${att.B} · Plan C: ${att.C} · Plan D: ${att.D}`);
   const pre = s.awake; const noDev = !c.device;
   els.preox.disabled = !pre; els.induce.disabled = !pre;
   els.attempt.disabled = pre || c.plan !== 'A' || !noDev || !!c.facemask; els.remove.disabled = !c.device;
@@ -133,7 +133,7 @@ function ventForm() {
   const s = air.session; const L = VENT_LIMITS;
   const num = (id, label, v, lim, step) => h('div', { class: 'field field--sm' }, h('label', { class: 'label', for: id }, `${label} (${lim.min}–${lim.max} ${lim.unit})`), h('input', { id, class: 'input input--num', type: 'number', step, min: lim.min, max: lim.max, value: v }));
   const mode = h('select', { id: 'aw-mode', class: 'input' }, h('option', { value: 'VC' }, 'Volume control'), h('option', { value: 'PC' }, 'Pressure control'));
-  const out = h('p', { class: 'hint', id: 'aw-vent-out', role: 'status' }, `Predicted body weight ${s.vent.pbw.toFixed(1)} kg. Ranges shown are simulator limits, not recommendations; lung-protective defaults are pending source verification, so nothing is pre-filled as "recommended".`);
+  const out = h('p', { class: 'hint', id: 'aw-vent-out', role: 'status' }, `Predicted body weight ${s.vent.pbw.toFixed(1)} kg. Ranges shown are simulator limits, not recommendations. Lung-protective consensus [V1]: start at a tidal volume of 6–8 mL/kg predicted body weight and PEEP 5 cmH2O, then individualise PEEP; zero PEEP is not recommended. Settings outside this are accepted and an advisory is logged. Nothing is pre-filled.`);
   const apply = h('button', { type: 'button', class: 'btn', id: 'aw-vent-set' }, 'Apply settings');
   const confirmBtn = h('button', { type: 'button', class: 'btn btn--warn', id: 'aw-vent-confirm', hidden: true }, 'Confirm and apply these settings');
   const submit = (confirm) => {
@@ -143,7 +143,7 @@ function ventForm() {
     if (!r.ok) { setText(out, r.reason); announce(r.reason, true); } else {
       s.fio2 = r.settings.fio2; s.ventCtl.manualChange();
       s.core._log('vent_settings', `Ventilator settings applied${r.confirmedOutside ? ` (predicted ${r.confirmedOutside === 'low' ? 'hypoventilation' : 'hyperventilation'} confirmed by the clinician)` : ''}`);
-      setText(out, `Settings applied${r.setVtMl ? `: set tidal volume ${r.setVtMl} mL` : ''}.${r.warnings.length ? ` ${r.warnings.join(' ')}` : ''} Start the ventilator to deliver them.`); announce('Ventilator settings applied.');
+      setText(out, `Settings applied${r.setVtMl ? `: set tidal volume ${r.setVtMl} mL` : ''}.${[...r.warnings, ...r.advisories].map((w) => ` ${w}`).join('')} Start the ventilator to deliver them.`); announce('Ventilator settings applied.');
     }
     refresh();
   };
@@ -196,7 +196,7 @@ export function renderAirway(main) {
   const speed = h('select', { id: 'aw-speed', class: 'input', 'aria-label': 'Speed' }, [1, 5, 20].map((x) => h('option', { value: String(x), selected: x === air.speed }, `${x}× speed`)));
   speed.addEventListener('change', () => { air.speed = Number(speed.value); if (air.timer) setRunning(true); });
   const tile = (label, unit, valEl) => h('div', { class: 'tile' }, h('span', { class: 'tile__label' }, label, ' ', h('span', { class: 'tile__unit' }, unit)), valEl);
-  const src = (id) => h('li', {}, `[${id}] ${AIRWAY_SOURCES[id].cite} doi:${AIRWAY_SOURCES[id].doi} (${AIRWAY_SOURCES[id].read === 'abstract' ? 'abstract read; full text pending' : 'full text pending'})`);
+  const src = (id) => h('li', {}, `[${id}] ${AIRWAY_SOURCES[id].cite} doi:${AIRWAY_SOURCES[id].doi} (${{ full: 'full text read', abstract: 'abstract read; full text pending' }[AIRWAY_SOURCES[id].read] || 'full text pending'})`);
   fill(main,
     h('h2', { id: 'step-title', tabindex: '-1' }, 'Airway management'),
     h('p', { class: 'notice' }, 'Educational simulation with fictional adult patients: not a medical device, not medical advice, not clinically validated. Plans follow the Difficult Airway Society 2025 structure (Plan A tracheal intubation; B supraglottic airway; C facemask; D emergency front-of-neck airway) [A1]. Laryngoscopy outcomes and the physiology are illustrative.'),
@@ -225,7 +225,7 @@ export function renderAirway(main) {
       h('section', { class: 'card' }, h('h3', {}, 'Event log'), els.log),
       h('section', { class: 'card' }, h('h3', {}, 'Debrief so far'), els.debrief,
         h('h4', {}, 'Sources'), h('ul', { class: 'list list--tight hint' }, ['A1', 'A2', 'V1', 'M1'].map(src)),
-        h('p', { class: 'hint' }, 'Numbers the guidelines set but whose full text has not been read yet (attempt limits, lung-protective ventilator defaults) are shown as pending and are not enforced.'))));
+        h('p', { class: 'hint' }, 'The attempt limits for elective adults come from the DAS 2025 guideline [A1], whose full text has not been read yet: attempts are counted, not limited. The limits for critically ill [A3] and obstetric [A5] patients are recorded on the Sources page but not applied here.'))));
   refresh();
   return { leave: stopAirway };
 }

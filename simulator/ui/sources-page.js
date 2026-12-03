@@ -1,6 +1,6 @@
 import { SOURCES, LIBRARY_NOTES } from '../data/drugs.js';
 import { renderSourceRegistry } from './sources.js';
-import { AIRWAY_SOURCES } from '../data/airway.js';
+import { AIRWAY_SOURCES, SOURCE_EXCERPTS } from '../data/airway.js';
 import { h, add } from './dom.js';
 
 renderSourceRegistry({ SOURCES, LIBRARY_NOTES }, document.getElementById('source-register'), { standalone: true });
@@ -16,7 +16,9 @@ if (airway) {
         h('dt', {}, 'Supports'), h('dd', {}, s.supports || '—'),
         h('dt', {}, 'Identifiers'), h('dd', {}, `doi:${s.doi}; PMID ${s.pmid}`),
         h('dt', {}, 'Link'), h('dd', {}, h('a', { href: `https://doi.org/${s.doi}`, rel: 'noopener noreferrer', target: '_blank' }, `https://doi.org/${s.doi}`)),
-        h('dt', {}, 'Reading status'), h('dd', {}, READ[s.read] || READ.none))));
+        h('dt', {}, 'Reading status'), h('dd', {}, READ[s.read] || READ.none),
+        ...(SOURCE_EXCERPTS[id] ? [h('dt', {}, 'Quoted verbatim'), h('dd', {}, h('ul', { class: 'list list--tight' }, SOURCE_EXCERPTS[id].map((x) =>
+          h('li', {}, h('q', {}, x.quote), ` (${x.where}; applies to: ${x.population}; in the simulator: ${x.use})`))))] : []))));
   }
 }
 document.getElementById(location.hash.slice(1))?.scrollIntoView();
