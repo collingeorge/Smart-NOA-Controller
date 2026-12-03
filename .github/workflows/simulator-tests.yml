@@ -68,10 +68,15 @@ jobs:
       - name: Python version
         run: python3 --version
       - name: Install pinned tools
-        run: python3 -m pip install --disable-pip-version-check "PyYAML==6.0.2" "ruff==0.8.4" "bandit==1.8.0"
+        run: python3 -m pip install --disable-pip-version-check "PyYAML==6.0.2" "ruff==0.8.4" "bandit==1.9.4"
       - name: Unit tests (unittest)
         run: python3 -m unittest discover -p "test_*.py" -v
       - name: Lint (ruff)
         run: python3 -m ruff check .
       - name: Security analysis (bandit)
-        run: python3 -m bandit -c pyproject.toml -r .
+        run: |
+          python3 -m bandit -c pyproject.toml -r .
+          # bandit skips a file it cannot parse and still reports "no issues". Fail if any file was skipped:
+          # bandit 1.8.0 under the runner's Python 3.14 skipped all 8 Python files (3 Dec 2026 audit).
+          python3 -m bandit -c pyproject.toml -r . -q -f json -o bandit-report.json || true
+          python3 -c "import json, sys; e = json.load(open('bandit-report.json'))['errors']; [print('bandit could not scan', x['filename'], '-', x['reason']) for x in e]; print(f'bandit: {len(e)} files skipped'); sys.exit(1 if e else 0)"

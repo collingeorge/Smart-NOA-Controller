@@ -2,29 +2,32 @@
 
 > Fictional-patient educational simulator. Not a medical device and not validated for clinical use. This page lists every automated and manual test that covers the simulator and its website, what each one checks, the latest results, the audit history and what remains untested. The web version is the simulator's **Testing & audit** page (`/simulator/audit`).
 
-Last updated: 30 November 2026. Live release: collinbgeorge.com Cloudflare version `e8b06eb4`.
+Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare version `6d14cf5c` (build 06m). The latest audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
 
 ## How to verify these results yourself
 
-- **Automated runs:** every push to `main` runs the workflow [`.github/workflows/simulator-tests.yml`](../.github/workflows/simulator-tests.yml). Results, with full logs, are public on the repository's [Actions tab](https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml).
-- **Run locally:** `cd simulator && node --test tests/*.test.mjs` (Node 18 or later, no dependencies); `node tools/emergency-stress-report.mjs` for the stress matrix; `python3 -m unittest discover -p "test_*.py"` in the repository root for the Python controller.
+- **Automated runs:** every push to `main` (not pull requests) runs the workflow [`.github/workflows/simulator-tests.yml`](../.github/workflows/simulator-tests.yml). Results, with full logs, are public on the repository's [Actions tab](https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml).
+- **Run locally:** `cd simulator && node --test tests/*.test.mjs` (Node 18 or later, no dependencies); `FUZZ_SCALE=10 node --test tests/safety-fuzz-2026-12.test.mjs` for the extended safety stress run; `node tools/emergency-stress-report.mjs` for the stress matrix; `python3 -m unittest discover -p "test_*.py"` in the repository root for the Python controller.
 - **Website build checks:** the site is built by the [CM-2026 workflow](https://github.com/collingeorge/CM-2026/actions/workflows/full-html-site.yml), which verifies every pinned source file before publishing (see below).
 
 ## Current results
 
 | Area | What runs | Latest result |
 |---|---|---|
-| Regression (web simulator) | `node --test tests/*.test.mjs`: 384 tests in 30 suites | 384 passed, 0 failed (CI run `46330786453`, 30 Nov 2026) |
-| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium): 37 tests | 37 passed |
-| Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`, 48 files) | Pass |
+| Regression (web simulator) | `node --test tests/*.test.mjs`: 426 tests in 35 suites | 426 passed, 0 failed (3 Dec 2026; CI run `47051064626`) |
+| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 39 tests, including WCAG 2.2 AA text-contrast checks on both airway screens | 39 passed. In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
+| Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
+| Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` | Pass: at ten times its size, 12,000 hostile drug commands, 30,000 ventilator settings, 4,000 ventilation-mode limits, 40 automatic runs of 40 min with random emergencies, 18,000 airway actions |
+| Dependencies | `npm audit` (runtime and development) | 0 vulnerabilities |
+| Text contrast, whole site | All 395 built pages against WCAG 2.2 SC 1.4.3, Level AA | Pass, apart from one exempt decorative arrow |
 | Documentation consistency | `tools/model-card-tables.mjs --check`, `tools/safety-diagrams.mjs --check` | Model card and safety diagrams match the code |
 | Static analysis, JavaScript | ESLint 9 (`eslint.config.mjs`: security-relevant rules such as `no-eval`, `no-implied-eval`, `no-new-func`, `no-script-url`, plus the project rule against native DOM `append`) | 0 problems (17 found when first run in CI on 29 Nov; all fixed, behaviour-neutral) |
 | Python reference controller | `python3 -m unittest`: 81 tests in 6 files | 81 passed (first run in CI on 29 Nov) |
-| Static analysis, Python | ruff 0.8.4 (rule sets E, W, F, B, UP, I, SIM, C4, S including flake8-bandit security rules) | All checks passed (UP038 recorded as an accepted style exception) |
-| Security analysis, Python | bandit 1.8.0 | No issues identified (0 low, 0 medium, 0 high) in 1,933 lines |
+| Static analysis, Python | ruff 0.8.4 in CI; 0.16.9 locally (rule sets E, W, F, B, UP, I, SIM, C4, S including flake8-bandit security rules) | All checks passed (UP038 recorded as an accepted style exception) |
+| Security analysis, Python | bandit 1.9.4 (CI fails if any file is skipped) | No issues identified (0 low, 0 medium, 0 high) in 1,933 lines, 0 files skipped. Until 3 Dec 2026, bandit 1.8.0 in CI skipped all 8 files under Python 3.14 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 2) |
 | Emergency stress matrix | `tools/emergency-stress-report.mjs`: 1,812 deterministic runs | 0 safety violations, 0 exceptions; 330 runs stopped correctly at an engine set-up refusal ([report](EMERGENCY_STRESS.md)) |
-| Website build | CM-2026 `prepare.py`, `check-site.py`, `security-validate.py` | Pass: every pinned source file SHA-256 verified (419 files, 9 repositories), dependencies SHA-512 verified, links and anchors checked, security validation passed |
-| Live site (after each deployment) | Byte-for-byte comparison of every published file; response headers; live re-run of hostile imports | 792 of 792 checkable files match (`e8b06eb4`); headers present; no hostile import runnable |
+| Website build | CM-2026 `prepare.py`, `check-site.py`, `security-validate.py` | Pass: every pinned source file SHA-256 verified (440 files), dependencies SHA-512 verified, links and anchors checked, security validation passed |
+| Live site (after each deployment) | Byte-for-byte comparison of every published file; response headers; 24 engine checks in the live browser console | 846 of 846 checkable files match (`6d14cf5c`); headers present; 24 of 24 pass |
 
 ## Test catalog
 
@@ -42,6 +45,11 @@ Last updated: 30 November 2026. Live release: collinbgeorge.com Cloudflare versi
 | `final-check-2026-11.test.mjs` | 17 | Maintenance-hypnotic lockout gap and other final-check fixes |
 | `interlock-hardening-2026-11.test.mjs` | 16 | Interlock holds: release, plausibility and sudden-drop checks, suspension, audit log |
 | `rescue-2026-11.test.mjs` | 16 | Advisory haemodynamic rescue: never gives a vasopressor by itself |
+| `airway-engine.test.mjs` | 13 | Airway plans A→B→C→D, capnography confirmation gate, ventilator equations and alarms, waveforms, oxygenation |
+| `airway-safety.test.mjs` | 11 | No airway action on an awake patient; front-of-neck access only after CICO; CICO never blocked but flagged without a rescue attempt; source reading status; only read text sets a number |
+| `vent-modes.test.mjs` | 8 | Guided and automatic ventilation: clinician-entered bounds, approval of each guided change, hand-back, never touches the airway |
+| `airway-periop.test.mjs` | 6 | Airway monitor and ventilator inside a perioperative case |
+| `safety-fuzz-2026-12.test.mjs` | 4 | Seeded random and hostile inputs against the drug, ventilator, ventilation-mode and airway engines (`FUZZ_SCALE` for longer runs) |
 | `dosing.test.mjs` | 13 | Dosing rules: weight scalars, adjustments, locks and warnings |
 | `models.test.mjs` | 13 | Pharmacokinetic models (Eleveld, Marsh and others) against published values |
 | `drugs.test.mjs` | 12 | Drug-library schema and source registry integrity |
@@ -62,7 +70,7 @@ Last updated: 30 November 2026. Live release: collinbgeorge.com Cloudflare versi
 | `monitor-summary.test.mjs` | 1 | Time-weighted monitor statistics |
 | `published-paths.test.mjs` | 1 | No build-machine paths in published files |
 | `syntax-check.test.mjs` | 1 | Every browser module parses |
-| **Total** | **384** | |
+| **Total** | **426** | |
 
 ### Safety tests
 
@@ -72,6 +80,8 @@ Safety behaviour is tested at three levels.
 - **Combinatorial and stress testing:**
   - the [07e audit](AUDIT-07E.md): all 1,081 pairs of 47 patient flags across 42 regimens (45,402 checks), and 28,896 ordered action pairs;
   - the [stress matrix](EMERGENCY_STRESS.md): 1,812 emergency runs across patients, rescue policies and fault or hold combinations, including deliberately abusive dosing.
+  - the seeded safety stress test (`safety-fuzz-2026-12`), run at ten times its size on 3 Dec 2026: hostile drug, ventilator and ventilation-mode inputs, long automatic-ventilation runs with random emergencies, and random airway action sequences ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md)).
+- **Airway and ventilation:** plans cannot be skipped or reversed; front-of-neck access only after a CICO declaration, which is never blocked but is flagged without a rescue attempt; a tube is secured only with sustained exhaled CO2; ventilator settings predicting marked hypo- or hyperventilation need a logged confirmation; guided and automatic ventilation stay inside the clinician's bounds and never extubate.
 - **Parity with the Python controller:** the same interlock decisions in both implementations (`parity.test.mjs` and the 81 Python tests).
 
 ### Software security tests
@@ -93,6 +103,8 @@ Site-level security is also recorded in the CM-2026 [website security review](ht
 
 ### Manual checks on the live site
 
+On 3 December 2026, after deploying builds 06l and 06m: the 24 engine checks in the live console; the CICO flag in the Airway module; the ventilator advisory and mode dropdown in a case; a guided-ventilation proposal approved in a case; the contrast of the ventilation-mode panel, proposal box and ticked steps; no sideways scrolling at 390 px; the Sources page.
+
 On 29 November 2026 the following were done by hand in a browser:
 - two full guided general-anaesthesia cases;
 - the debrief PDF with its instructor rubric and worksheet;
@@ -109,6 +121,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 
 | Date | Record | Summary |
 |---|---|---|
+| 3 Dec 2026 | [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md) | Three passes. Audit 1 (build 06k): CICO before any rescue attempt now flagged; development-tool advisory fixed; seeded safety stress tests added. 06l deploy check: unreadable airway text, including an invisible guided-ventilation proposal, fixed in 06m with a contrast test. Audit 2 (build 06m): safety stress at ten times its size and a whole-site contrast scan, both clean; two CI problems fixed (a browser test failing on every push; a Python security scan that skipped every file) |
 | 29–30 Nov 2026 | [AUDIT-2026-11-29.md](AUDIT-2026-11-29.md) | Regression, safety and penetration-style testing of the live release. 7 findings fixed, including no limit on repeated doses for 11 drugs. CI added for browser, Python and static-analysis checks |
 | 27 Nov 2026 | [AUDIT_2026-11.md](AUDIT_2026-11.md) (Review of 06b) | Repeated IV lidocaine loading accepted; overlap message double-counted; both fixed |
 | 26 Nov 2026 | AUDIT_2026-11.md (External audit fixes) | Three findings fixed |
@@ -120,7 +133,8 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 - **Clinical review:** no clinician or instructor has reviewed the repeat-dose limits, the palliative worksheet criteria or the simulator's dosing.
 - **Combinations:** three or more interacting patient flags, and action sequences longer than pairs, are not exhaustively tested.
 - **Stress coverage:** 330 stress runs end at a correct set-up refusal, so the ASA 4, sepsis and beta-blocker patients have fewer emergency runs.
-- **Browsers and accessibility:** automated browser tests use Chromium only. Firefox, Safari and a screen-reader audit have not been done.
+- **Browsers and accessibility:** automated browser tests use Chromium only. Firefox, Safari, keyboard-only use and a screen-reader audit have not been done. Text contrast is the only accessibility property measured.
+- **CI failure cause:** the 3 Dec browser-test failure in CI was fixed but not reproduced outside GitHub.
+- **Airway attempt limits:** the elective-adult limits stay unset until the full text of the DAS 2025 guideline (A1) is read.
 - **Sources:** 21 source pages behind publisher bot checks were not re-opened in the last link check.
-- **bandit coverage:** bandit reported 8 skipped files in its first CI run. Which files, and why, has not yet been confirmed from the log.
 - **Penetration testing:** none independent. The checks above are scoped to the published files, headers and the simulator's inputs. Anyone can alter their own copy of a static page with browser developer tools.

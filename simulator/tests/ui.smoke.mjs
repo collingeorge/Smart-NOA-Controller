@@ -338,7 +338,14 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.waitForSelector('#ext-confirm');
       await page.click('#ext-confirm');
       assert.equal((await simState(page)).airway.secured, false);
-      assert.ok((await page.textContent('#awv-seq')).includes('✓ Emergence'), 'airway sequence completes at extubation');
+      // The monitor re-renders when the extubation dialog closes (its 'close' event, a separate browser task). This step
+      // failed in CI (Chromium 131) from 3 Dec 2026 but passed locally (Chromium 153); the cause was not reproduced. Wait
+      // (bounded) for the re-render, and on failure report what the screen and the engine showed. A view that never
+      // updates still fails.
+      await page.waitForFunction(() => document.querySelector('#awv-seq')?.textContent.includes('✓ Emergence') && document.querySelector('#awv-paw')?.textContent.trim() === '—', null, { timeout: 10000 })
+        .catch(() => {});
+      { const seq = await page.textContent('#awv-seq'); const diag = await page.evaluate(() => ({ seqLists: document.querySelectorAll('#awv-seq').length, dialogOpen: document.getElementById('extubate-dialog').open, lastLog: (window.__smartNoa.snapshot().sim?.log || []).slice(-1).map((e) => e.message)[0], secured: window.__smartNoa.lite().airway.secured, phase: window.__smartNoa.lite().phase }));
+        assert.ok(seq.includes('✓ Emergence'), `airway sequence completes at extubation; shown: ${JSON.stringify(seq.slice(-160))}; ${JSON.stringify(diag)}`); }
       assert.equal((await page.textContent('#awv-paw')).trim(), '—', 'ventilator readout ends at extubation');
       await page.click('#mon-debrief'); await page.waitForSelector('#db-download');
       assert.doesNotMatch(await page.textContent('main'), /\[object /, 'debrief never shows [object …]'); { const rl = await page.$$eval('#db-root .ready-list li, main .ready-list li', (ls) => ls.map((l) => l.textContent)); for (const row of rl) assert.match(row, / — /, `debrief readiness row: ${row}`); }
