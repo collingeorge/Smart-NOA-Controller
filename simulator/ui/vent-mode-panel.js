@@ -51,11 +51,14 @@ export function createVentModePanel({ ctl, vent, prefix, setMode, approve, decli
     h('div', { class: 'btn-row' }, startBtn), out, status, pendingBox);
   sync();
 
-  let lastPending = null;
+  let lastPending = null; let lastMode = ctl.status().mode;
   function render() {
     setText(vtLabel, vent.settings && vent.settings.mode === 'PC' ? 'Inspiratory pressure, cmH2O' : 'Tidal volume, mL/kg PBW');
     for (const n of targetsBox.querySelectorAll('label span')) n.textContent = vtLabel.textContent;
     const st = ctl.status();
+    // Keep the dropdown in step with the controller when the mode changes underneath it (hand-back, manual change),
+    // without overwriting a choice the learner is still making.
+    if (st.mode !== lastMode) { lastMode = st.mode; if (modeSel.value !== st.mode) { modeSel.value = st.mode; sync(); } }
     setText(status, st.message); status.className = `hint hint--hmi ${st.mode === 'manual' ? '' : 'aw-mode-on'}`;
     const p = st.pending; const key = p ? p.id : null;
     if (key === lastPending) return; lastPending = key;
