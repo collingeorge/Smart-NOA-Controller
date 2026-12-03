@@ -7,6 +7,7 @@
 // oxygenation depends entirely on what the learner does: facemask, supraglottic airway, tracheal tube or front-of-neck
 // airway plus ventilation.
 
+import { VentController } from './vent-modes.js';
 import { AirwayCore } from './airway.js';
 import { Ventilator } from './ventilator.js';
 import { capnogram, flatCapnogram, plethysmograph } from './waveforms.js';
@@ -33,6 +34,8 @@ export class AirwaySession {
     this.fio2 = 0.21; this.preoxFio2 = fio2; this.preoxygenating = false; this.inducedAtSec = null;
     this.handBreathsPerMin = 12; // bag ventilation rate for facemask/SGA without the ventilator (illustrative)
     this.tSec = 0; this.breathAcc = 0; this.vitals = null; this.lastBreath = null; this.trend = [];
+    this.ventCtl = new VentController({ vent: this.vent, clock: () => this.tSec, getFio2: () => this.fio2,
+      setFio2: (v) => { this.fio2 = v; return { ok: true }; }, log: (code, message) => this.core._log(code, message) });
   }
 
   /** Preoxygenation: awake patient breathing spontaneously through a tight-fitting facemask at `fio2`. */
@@ -75,6 +78,9 @@ export class AirwaySession {
     this.vitals = this.phys.step(1, { effects: this.effects, airway, stimulus: 0, ev });
     this.tSec += 1; core.clockSec = this.tSec;
     this.trend.push({ t: this.tSec, spo2: this.vitals.spo2, etco2: this.vitals.etco2, path });
+    const b = ventOn ? this.lastBreath : null; const alarms = b ? b.alarms.map((x) => x.code) : [];
+    if (core.noTraceRaised && !core.confirmed) alarms.push('no_co2');
+    this.ventCtl.tick({ spo2: this.vitals.spo2, etco2: this.vitals.etco2, peak: b ? b.peak : NaN, ventilating: ventOn && path === 'lungs', alarms });
     return this.vitals;
   }
 

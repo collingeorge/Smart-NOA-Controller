@@ -62,6 +62,19 @@ export const VENT_LIMITS = Object.freeze({
  */
 export const VENT_CONFIRM = Object.freeze({ LOW_FRACTION: 0.5, HIGH_FRACTION: 1.8, provenance: 'simulator_convention' });
 
+/**
+ * Ventilation modes (engine/vent-modes.js): timing and step sizes for guided proposals and automatic correction, and the
+ * plausibility limits for the targets a clinician enters. All simulator conventions, not clinical recommendations: no
+ * target is pre-filled; the clinician sets every target and bound. Lung-protective and monitoring targets stay pending
+ * sources V1 and M1.
+ */
+export const VENT_AUTO = Object.freeze({
+  EVAL_EVERY_SEC: 30, SETTLE_SEC: 90, SPO2_HANDBACK_SEC: 30,
+  STEP: Object.freeze({ rr: 2, vtMlPerKgPbw: 0.5, pInsp: 2, fio2: 0.1 }),
+  TARGET_LIMITS: Object.freeze({ etco2: { min: 20, max: 80, unit: 'mmHg' }, spo2Floor: { min: 80, max: 99, unit: '%' }, peakMax: { min: 15, max: 60, unit: 'cmH2O' } }),
+  provenance: 'simulator_convention',
+});
+
 /** Illustrative model parameters (teaching physiology; not clinical quantities). */
 export const AIRWAY_MODEL = Object.freeze({
   // Probability that an attempt places the tube in the trachea, by laryngoscopy view grade 1-4 (illustrative).

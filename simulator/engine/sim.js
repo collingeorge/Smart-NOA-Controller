@@ -10,6 +10,7 @@ import { createPkModel, isInhaled, isNitrous, referenceRegimen, ROUTE_KA_ILLUSTR
 import { combineEffects, patientModifiers, tofFromTwitches, SEDATION_RANK, PROFILES, PATIENT_MODS } from './pd.js';
 import { Physiology } from './physiology.js';
 import { Ventilator } from './ventilator.js';
+import { VentController } from './vent-modes.js';
 import { AIRWAY_MODEL } from '../data/airway.js';
 import { recordMonitorSample, summarizeMonitor } from './monitor-summary.js';
 import { buildParameterInventory } from './inventory.js';
@@ -165,6 +166,13 @@ class Simulation {
     // the case uses the simulator's built-in controlled ventilation (unchanged behaviour); entered settings then
     // drive the delivered ventilation, the controlled rate and the airway pressures. Illustrative, not clinical.
     this.vent = new Ventilator({ patient: { sex: p.sex, heightCm: p.heightCm } });
+    // Ventilation modes (engine/vent-modes.js): manual by default; guided/automatic only with clinician-entered targets.
+    this._ventCtlApplying = false;
+    this.ventCtl = new VentController({
+      vent: this.vent, clock: () => this.state.tSec, getFio2: () => this.state.airway.fio2,
+      log: (code, message) => this._log('vent', message),
+      setFio2: (v) => { this._ventCtlApplying = true; try { const r = this._actionImpl(`set_fio2:${v}`); return r; } finally { this._ventCtlApplying = false; } },
+    });
     this.depots = [];
     this.fluid = { retainedMl: 0, pendingMl: 0, sepsisNoteLogged: false, cautionsLogged: new Set() };
     this.lido = { pretreatAt: [], analgesicAt: [], warned: false, loadCharged: 0 };
@@ -751,6 +759,7 @@ class Simulation {
       if (!isFiniteNumber(v) || v < 0.21 || v > 1) return no('FiO2 must be between 0.21 and 1');
       const n2o = this._n2oPct();
       if (v > 1 - n2o / 100 + 1e-9) return no(`FiO2 ${v} not possible with N2O ${n2o}% (O2 + N2O ≤ 1)`);
+      if (!this._ventCtlApplying && this.ventCtl) this.ventCtl.manualChange();
       if (v < 1 || this.state.phase !== 'premed') a.preoxygenationAt = null;
       else if (a.preoxygenationAt === null) a.preoxygenationAt = t;
       a.fio2 = v; return ok(`FiO2 set to ${v}`);
@@ -982,6 +991,7 @@ class Simulation {
     if (this.plan.mode === 'MAC') return { ok: false, message: 'Ventilator settings apply to the general anaesthesia pathway only.' };
     const r = this.vent.setSettings({ ...s, fio2: this.state.airway.fio2 }, { confirm });
     if (!r.ok) return { ok: false, message: r.reason, needsConfirmation: !!r.needsConfirmation };
+    this.ventCtl.manualChange();
     const S = r.settings;
     const msg = `Ventilator settings entered: ${S.mode === 'VC' ? `volume control ${S.vtMlPerKgPbw} mL/kg PBW (${r.setVtMl} mL)` : `pressure control ${S.pInsp} cmH2O above PEEP`}, rate ${S.rr}/min, PEEP ${S.peep} cmH2O, I:E 1:${(1 / S.ieRatio).toFixed(1)}, high-pressure alarm ${S.pAlarmHigh} cmH2O${r.confirmedOutside ? ` — predicted ${r.confirmedOutside === 'low' ? 'hypoventilation' : 'hyperventilation'} confirmed by the clinician` : ''}${r.warnings.length ? ` — ${r.warnings.join(' ')}` : ''}`;
     this._log('action', msg);
@@ -990,9 +1000,26 @@ class Simulation {
 
   /** Return to the simulator's built-in controlled ventilation (clears the entered ventilator settings). */
   clearVentilator() {
+    this.ventCtl.setMode('manual');
     this.vent.settings = null; this.vent.running = false; this.vent.last = null; this.state.airway.vent = null;
     this._log('action', 'Ventilator settings cleared: built-in controlled ventilation');
     return { ok: true, message: 'Ventilator settings cleared; the simulator\'s built-in controlled ventilation is used.' };
+  }
+
+  /** Ventilation mode: setVentMode('manual'|'guided'|'auto', { policy: 'hold'|'correct', targets }) (engine/vent-modes.js). */
+  setVentMode(mode, opts = {}) {
+    if (this.plan.mode === 'MAC') return { ok: false, message: 'Ventilation modes apply to the general anaesthesia pathway only.' };
+    if (mode !== 'manual' && !this.state.airway.vent) return { ok: false, message: 'Guided and automatic ventilation need the tube in place and your ventilator settings running.' };
+    const r = this.ventCtl.setMode(mode, opts); return r.ok ? { ok: true, message: this.ventCtl.message } : { ok: false, message: r.reason };
+  }
+  approveVentProposal(id) { const r = this.ventCtl.approve(id); return r.ok ? { ok: true, message: 'Proposal applied' } : { ok: false, message: r.reason }; }
+  declineVentProposal(id) { const r = this.ventCtl.decline(id); return r.ok ? { ok: true, message: 'Proposal declined' } : { ok: false, message: r.reason }; }
+
+  _ventTick() {
+    const a = this.state.airway; const V = this.state.vitals; const vt = a.vent;
+    const alarms = vt ? vt.alarms.map((x) => x.code) : [];
+    if (a.secured && a.ventilated && !(V.etco2 > 0)) alarms.push('no_co2');
+    this.ventCtl.tick({ spo2: this.state.sensors.spo2 === 'fault' ? NaN : V.spo2, etco2: V.etco2, peak: vt ? vt.peak : NaN, ventilating: !!vt, alarms });
   }
 
   _ventStep(ev) {
@@ -1452,6 +1479,7 @@ class Simulation {
         : 0;
     }
     V.tofCount = tof.count; V.tofRatio = tof.ratio;
+    this._ventTick();
 
     // 10. statistics
     recordMonitorSample(this.stats.monitor, V, h);
@@ -1638,6 +1666,7 @@ class Simulation {
     }
     return {
       durationSec: this.state.tSec, totals,
+      ventModes: { proposals: this.ventCtl.stats.proposals, approved: this.ventCtl.stats.approved, declined: this.ventCtl.stats.declined, autoChanges: this.ventCtl.stats.autoChanges, handbacks: this.ventCtl.stats.handbacks.map((x) => ({ ...x })), log: this.ventCtl.stats.log.map((x) => ({ ...x })) },
       monitor: summarizeMonitor(this.stats.monitor),
       additionalMedicationActions: this.doseLog.filter((dose) => dose.source !== 'plan' &&
         (dose.kind === 'bolus' || ((dose.kind === 'infusion' || dose.kind === 'inhaled') && dose.rate > 0))).map((dose) => ({ ...dose })),

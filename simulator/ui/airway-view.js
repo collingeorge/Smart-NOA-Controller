@@ -3,11 +3,12 @@
 // breathing and airway sequence checked against the case state, and the ventilator settings that drive the case.
 // EDUCATIONAL SIMULATION — fictional adult patients — illustrative traces; not a medical device, not medical advice.
 
-import { h, fill, setText, announce } from './dom.js';
+import { h, fill, setText, announce, add } from './dom.js';
 import { drawTrace } from './airway.js';
 import { capnogram, plethysmograph } from '../engine/waveforms.js';
 import { VENT_LIMITS } from '../data/airway.js';
 import { TIMING_CONFIG } from '../engine/timing.js';
+import { createVentModePanel } from './vent-mode-panel.js';
 
 const WINDOW_SEC = 15; const SPS = 10; const N = WINDOW_SEC * SPS;
 export const AIRWAY_VIEWS = Object.freeze([['anesthesia', 'Anesthesia'], ['airway', 'Airway'], ['both', 'Both']]);
@@ -74,7 +75,7 @@ export function createAirwayView(sim, tr) {
   };
   const tile = (label, unit, v) => h('div', { class: 'tile' }, h('span', { class: 'tile__label' }, label, ' ', h('span', { class: 'tile__unit' }, unit)), v);
 
-  let ventCard = null;
+  let ventCard = null; let modePanel = null;
   if (isGA) {
     const L = VENT_LIMITS;
     const num = (id, label, lim, step) => h('div', { class: 'field field--sm' }, h('label', { class: 'label', for: id }, `${label} (${lim.min}–${lim.max} ${lim.unit})`), h('input', { id, class: 'input input--num', type: 'number', step, min: lim.min, max: lim.max }));
@@ -99,6 +100,9 @@ export function createAirwayView(sim, tr) {
       h('div', { class: 'btn-row' }, apply, confirmBtn, clear),
       h('p', { class: 'hint hint--hmi' }, `Predicted body weight ${sim.vent.pbw.toFixed(1)} kg. FiO2 is set with the case FiO2 control. The settings act while the tube is in place and ventilation is on; without them the simulator uses its built-in controlled ventilation. Ranges are simulator limits, not recommendations; lung-protective defaults are pending source verification, so nothing is pre-filled.`),
       els.ventOut);
+    modePanel = createVentModePanel({ ctl: sim.ventCtl, vent: sim.vent, prefix: 'awv-vm', setMode: (m, o) => sim.setVentMode(m, o),
+      approve: (pid) => sim.approveVentProposal(pid), decline: (pid) => sim.declineVentProposal(pid), after: () => render() });
+    add(ventCard, modePanel.el);
   }
 
   const el = h('section', { class: 'hmi-panel hmi-panel--wide aw-view', id: 'awv', 'aria-labelledby': 'awv-h' },
@@ -121,6 +125,7 @@ export function createAirwayView(sim, tr) {
     if (A.secured && A.ventilated && !(V.etco2 > 0)) al.push({ priority: 'high', message: 'No CO2 waveform with the tube in place: check the tube, the circuit and the patient' });
     fill(els.alarms, al.length ? h('ul', { class: 'list list--tight' }, al.map((a) => h('li', { class: a.priority === 'high' ? 'error-text' : 'warn-text' }, a.message))) : null);
     fill(els.seq, h('ol', { class: 'list list--tight' }, caseAirwaySequence(sim, tr).map((x) => h('li', { class: x.done ? 'seq-done' : '' }, `${x.done ? '✓ ' : ''}${x.text}`))));
+    if (modePanel) modePanel.render();
     drawTrace(els.cCo2, tr.co2, { min: 0, max: 60, color: '#f2d16b', label: 'CO2 (capnogram), mmHg', n: N });
     drawTrace(els.cPleth, tr.pleth, { min: 0, max: 1.4, color: '#7fd6ff', label: 'Pleth (SpO2)', n: N });
     drawTrace(els.cPaw, tr.paw, { min: 0, max: 40, color: '#9be59b', label: vt ? 'Airway pressure, cmH2O' : 'Airway pressure, cmH2O (enter ventilator settings to see it)', n: N });

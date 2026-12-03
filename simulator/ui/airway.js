@@ -10,6 +10,7 @@ import { AIRWAY_RULES, AIRWAY_SOURCES, PLAN_LABELS, VENT_LIMITS } from '../data/
 import { derivePatient } from '../engine/patient.js';
 import { getDefaultLibrary } from '../engine/library.js';
 import { EXAMPLE_PATIENTS } from '../data/scenarios.js';
+import { createVentModePanel } from './vent-mode-panel.js';
 
 const HARD = { mallampati: 4, difficultHistory: true, limitedMouthOpening: true, limitedNeck: true };
 const CASES = [
@@ -82,7 +83,7 @@ function sequence() {
   ];
 }
 
-let els = null;
+let els = null; let modePanel = null;
 function refresh() {
   const s = air.session; if (!s || !els) return;
   const v = s.vitals || {}; const c = s.core;
@@ -109,6 +110,7 @@ function refresh() {
   els.fail.disabled = pre || c.secured || c.plan === 'C' || c.plan === 'D'; els.cico.disabled = pre || c.secured || c.cicoDeclared; els.fona.disabled = !c.cicoDeclared || (c.device && c.device.kind === 'FONA');
   els.ventStart.disabled = !s.vent.settings || s.vent.running; els.ventStop.disabled = !s.vent.running;
   setText(els.debrief, `SpO2 lowest after induction: ${air.nadir ?? '—'}% · time to secured airway: ${(() => { const e = c.events.find((x) => x.code === 'airway_secured'); const i = c.events.find((x) => x.code === 'induced'); return e && i ? fmtClock(e.tSec - i.tSec) : '—'; })()} · attempts A/B/C/D: ${att.A}/${att.B}/${att.C}/${att.D} · help called: ${c.helpCalledAtSec === null ? 'no' : fmtClock(c.helpCalledAtSec)}`);
+  if (modePanel) modePanel.render();
   drawTrace(els.cCo2, air.traces.co2, { min: 0, max: 60, color: '#f2d16b', label: 'CO2 (capnogram), mmHg' });
   drawTrace(els.cPleth, air.traces.pleth, { min: 0, max: 1.4, color: '#7fd6ff', label: 'Pleth (SpO2)' });
   drawTrace(els.cPaw, air.traces.paw, { min: 0, max: 40, color: '#9be59b', label: 'Airway pressure, cmH2O' });
@@ -139,7 +141,7 @@ function ventForm() {
     const r = s.vent.setSettings({ mode: mode.value, vtMlPerKgPbw: g('aw-vt'), pInsp: g('aw-pinsp'), rr: g('aw-rr'), peep: g('aw-peep'), fio2: g('aw-fio2'), ieRatio: g('aw-ie'), pAlarmHigh: g('aw-palarm') }, { confirm });
     confirmBtn.hidden = !r.needsConfirmation;
     if (!r.ok) { setText(out, r.reason); announce(r.reason, true); } else {
-      s.fio2 = r.settings.fio2;
+      s.fio2 = r.settings.fio2; s.ventCtl.manualChange();
       s.core._log('vent_settings', `Ventilator settings applied${r.confirmedOutside ? ` (predicted ${r.confirmedOutside === 'low' ? 'hypoventilation' : 'hyperventilation'} confirmed by the clinician)` : ''}`);
       setText(out, `Settings applied${r.setVtMl ? `: set tidal volume ${r.setVtMl} mL` : ''}.${r.warnings.length ? ` ${r.warnings.join(' ')}` : ''} Start the ventilator to deliver them.`); announce('Ventilator settings applied.');
     }
@@ -147,10 +149,13 @@ function ventForm() {
   };
   apply.addEventListener('click', () => submit(false));
   confirmBtn.addEventListener('click', () => submit(true));
+  modePanel = createVentModePanel({ ctl: s.ventCtl, vent: s.vent, prefix: 'aw-vm', setMode: (m, o) => { const r = s.ventCtl.setMode(m, o); return { ok: r.ok, message: r.ok ? s.ventCtl.message : r.reason }; },
+    approve: (pid) => { const r = s.ventCtl.approve(pid); return { ok: r.ok, message: r.ok ? 'Proposal applied' : r.reason }; },
+    decline: (pid) => { const r = s.ventCtl.decline(pid); return { ok: r.ok, message: r.ok ? 'Proposal declined' : r.reason }; }, after: () => refresh() });
   return h('div', {}, h('div', { class: 'field field--sm' }, h('label', { class: 'label', for: 'aw-mode' }, 'Mode'), mode),
     h('div', { class: 'grid grid--3' }, num('aw-vt', 'Tidal volume, VC', '', L.vtMlPerKgPbw, '0.5'), num('aw-pinsp', 'Inspiratory pressure, PC', '', L.pInsp, '1'), num('aw-rr', 'Rate', '', L.rr, '1'),
       num('aw-peep', 'PEEP', '', L.peep, '1'), num('aw-fio2', 'FiO2', '', L.fio2, '0.05'), num('aw-ie', 'I:E as I/E', '', L.ieRatio, '0.05'), num('aw-palarm', 'High-pressure alarm', '', L.pAlarmHigh, '1')),
-    h('div', { class: 'actions' }, apply, confirmBtn, els.ventStart, els.ventStop), out);
+    h('div', { class: 'actions' }, apply, confirmBtn, els.ventStart, els.ventStop), out, modePanel.el);
 }
 
 /** Render the airway module into `main`. */
