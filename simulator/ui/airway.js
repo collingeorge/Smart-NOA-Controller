@@ -109,7 +109,7 @@ function refresh() {
   els.sga.disabled = pre || c.plan !== 'B' || !noDev; els.mask.disabled = pre || !noDev || !!c.facemask; els.maskStop.disabled = !c.facemask;
   els.fail.disabled = pre || c.secured || c.plan === 'C' || c.plan === 'D'; els.cico.disabled = pre || c.secured || c.cicoDeclared; els.fona.disabled = !c.cicoDeclared || (c.device && c.device.kind === 'FONA');
   els.ventStart.disabled = !s.vent.settings || s.vent.running; els.ventStop.disabled = !s.vent.running;
-  setText(els.debrief, `SpO2 lowest after induction: ${air.nadir ?? '—'}% · time to secured airway: ${(() => { const e = c.events.find((x) => x.code === 'airway_secured'); const i = c.events.find((x) => x.code === 'induced'); return e && i ? fmtClock(e.tSec - i.tSec) : '—'; })()} · attempts A/B/C/D: ${att.A}/${att.B}/${att.C}/${att.D} · help called: ${c.helpCalledAtSec === null ? 'no' : fmtClock(c.helpCalledAtSec)}`);
+  setText(els.debrief, `SpO2 lowest after induction: ${air.nadir ?? '—'}% · time to secured airway: ${(() => { const e = c.events.find((x) => x.code === 'airway_secured'); const i = c.events.find((x) => x.code === 'induced'); return e && i ? fmtClock(e.tSec - i.tSec) : '—'; })()} · attempts A/B/C/D: ${att.A}/${att.B}/${att.C}/${att.D} · help called: ${c.helpCalledAtSec === null ? 'no' : fmtClock(c.helpCalledAtSec)}${c.events.some((e) => e.code === 'cico_without_rescue') ? ' · CICO declared before any SGA or facemask rescue attempt (review)' : ''}`);
   if (modePanel) modePanel.render();
   drawTrace(els.cCo2, air.traces.co2, { min: 0, max: 60, color: '#f2d16b', label: 'CO2 (capnogram), mmHg' });
   drawTrace(els.cPleth, air.traces.pleth, { min: 0, max: 1.4, color: '#7fd6ff', label: 'Pleth (SpO2)' });

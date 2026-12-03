@@ -158,6 +158,9 @@ export class AirwayCore {
     this.cicoDeclared = true; this.failed[this.plan] = true;
     const from = this.plan; this.plan = 'D';
     this._log('cico_declared', `"Can't intubate, can't oxygenate" declared during ${PLAN_LABELS[from]} → ${PLAN_LABELS.D}`, { from });
+    // Teaching flag (simulator convention, not a guideline rule): the declaration is never blocked, because a real
+    // CICO emergency must not wait, but the debrief notes when no supraglottic or facemask oxygenation was tried first.
+    if (this.attempts.B === 0 && this.attempts.C === 0) this._log('cico_without_rescue', 'CICO declared before any supraglottic airway or facemask oxygenation attempt: review in the debrief whether rescue oxygenation was possible', { from });
     return { ok: true, plan: 'D' };
   }
 
