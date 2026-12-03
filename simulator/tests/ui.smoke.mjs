@@ -272,6 +272,20 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.click('#awv-vent-confirm'); assert.match(await page.textContent('#awv-vent-out'), /hypoventilation confirmed by the clinician/);
       assert.ok(!(await page.isVisible('#awv-vent-confirm')));
       await page.fill('#awv-vt', '7'); await page.fill('#awv-rr-set', '14'); await page.click('#awv-vent-set'); await adv(page, 10);
+      // Ventilation modes: guided (propose → approve), automatic hold, then a manual change hands control back.
+      await page.selectOption('#awv-vm-mode', 'guided');
+      assert.ok(await page.isVisible('#awv-vm-targets')); assert.equal(await page.inputValue('#awv-vm-et-lo'), '', 'targets are not pre-filled');
+      await page.click('#awv-vm-start'); assert.match(await page.textContent('#awv-vm-out'), /must be a number/);
+      for (const [k, v] of [['et-lo', '40'], ['et-hi', '45'], ['spo2', '92'], ['peak', '30'], ['rr-lo', '8'], ['rr-hi', '20'], ['vt-lo', '6'], ['vt-hi', '8'], ['fio2-lo', '0.3'], ['fio2-hi', '1']]) await page.fill(`#awv-vm-${k}`, v);
+      await page.click('#awv-vm-start'); assert.match(await page.textContent('#awv-vm-status'), /^Guided:/);
+      { let pend = false; for (let i = 0; i < 12 && !pend; i++) { await adv(page, 10); pend = await page.isVisible('#awv-vm-approve'); } assert.ok(pend, 'a proposal is shown'); }
+      assert.match(await page.textContent('#awv-vm-pending'), /Proposal 1: rate 14 → 12 — EtCO2 \d+ below your target 40–45/);
+      assert.equal((await lite(page)).airway.vent.rr, 14, 'not applied before approval');
+      await page.click('#awv-vm-approve'); await adv(page, 1); assert.equal((await lite(page)).airway.vent.rr, 12); assert.ok((await simLog(page)).some((l) => /Clinician approved: rate 14 → 12/.test(l.message)));
+      await page.selectOption('#awv-vm-mode', 'auto'); await page.selectOption('#awv-vm-policy', 'hold'); await page.fill('#awv-vm-rr-lo', '8');
+      await page.click('#awv-vm-start'); assert.match(await page.textContent('#awv-vm-status'), /^Automatic \(hold\)/);
+      await page.fill('#awv-rr-set', '14'); await page.click('#awv-vent-set'); await adv(page, 2);
+      assert.match(await page.textContent('#awv-vm-status'), /^Manual/, 'a manual change ends automatic mode');
       { const src = await page.context().newPage(); await src.goto(new URL('sources.html', page.url()).href); await src.waitForSelector('#src-A1');
         assert.match(await src.textContent('#airway-source-register'), /Difficult Airway Society 2025[\s\S]*Abstract read/); assert.equal(await src.locator('#airway-source-register article.source').count(), 8); await src.close(); }
       await page.click('#mon-view-anesthesia'); assert.ok(!(await page.isVisible('#awv')), 'Anesthesia view hides the airway monitor');
@@ -305,6 +319,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.click('#mon-debrief'); await page.waitForSelector('#db-download');
       assert.doesNotMatch(await page.textContent('main'), /\[object /, 'debrief never shows [object …]'); { const rl = await page.$$eval('#db-root .ready-list li, main .ready-list li', (ls) => ls.map((l) => l.textContent)); for (const row of rl) assert.match(row, / — /, `debrief readiness row: ${row}`); }
       assert.match(await page.textContent('main'), /Extubated at .* readiness met/);
+      assert.match(await page.textContent('#db-vent-modes'), /Proposals 1 \(approved 1, declined 0\)/);
       assert.ok(await page.isVisible('#db-timing'), 'debrief timing check');
       assert.match(await page.textContent('#db-timing'), /Opioid → hypnotic/);
       await shot(page, '5-debrief.png');

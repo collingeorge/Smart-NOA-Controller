@@ -485,3 +485,4 @@ select.input { padding-right: 1.8rem; }
 .aw-vent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .4rem .8rem; }
 .aw-vent-grid .input--num { width: 100%; max-width: 9rem; }
 .aw-view .hmi-panel { margin-top: .6rem; }
+.aw-mode-on { color: var(--ok-hmi); font-weight: 600; }
