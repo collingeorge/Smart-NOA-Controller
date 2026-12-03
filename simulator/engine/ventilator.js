@@ -4,8 +4,9 @@
 // Physics (single-compartment equation of motion): Paw = PEEP + V/C + R·flow.
 //   Volume control: plateau = PEEP + Vt/C; peak = plateau + R·(Vt/Ti) (constant inspiratory flow).
 //   Pressure control: Vt = C·Pinsp·(1 − e^(−Ti/τ)), τ = R·C.
-// Setting limits are SIMULATOR plausibility limits (data/airway.js VENT_LIMITS), not clinical recommendations;
-// lung-protective defaults are pending source V1 and are therefore not pre-filled.
+// Setting limits are SIMULATOR plausibility limits (data/airway.js VENT_LIMITS), not clinical recommendations.
+// V1's initial lung-protective settings (VENT_LIMITS.lungProtectiveDefaults) produce a logged advisory, never a refusal,
+// and are never pre-filled.
 
 import { VENT_LIMITS, AIRWAY_MODEL, VENT_CONFIRM } from '../data/airway.js';
 import { devineIbw } from './patient.js';
@@ -47,12 +48,13 @@ export class Ventilator {
     const pred = this.predict({ mode, ...s });
     const warnings = [];
     if (pred.peak >= s.pAlarmHigh) warnings.push(`At the current lung mechanics the predicted peak pressure (${pred.peak.toFixed(0)} cmH2O) reaches the alarm limit ${s.pAlarmHigh} cmH2O.`);
+    const advisories = lungProtectiveAdvisories(mode, s, pred.vtMl / this.pbw);
     const outside = pred.ventFactor < VENT_CONFIRM.LOW_FRACTION ? 'low' : pred.ventFactor > VENT_CONFIRM.HIGH_FRACTION ? 'high' : null;
     if (outside && !confirm) {
       return { ok: false, needsConfirmation: true, predicted: pred, reason: `These settings give a predicted ventilation ${Math.round(pred.ventFactor * 100)}% of the simulator's reference (${outside === 'low' ? 'marked hypoventilation' : 'marked hyperventilation'} in this model). Confirm explicitly to apply them (simulator convention; the confirmation is logged).` };
     }
     this.settings = Object.freeze(Object.fromEntries([['mode', mode], ...need.map((k) => [k, s[k]])]));
-    return { ok: true, settings: this.settings, setVtMl: mode === 'VC' ? Math.round(s.vtMlPerKgPbw * this.pbw) : null, predicted: pred, confirmedOutside: outside, warnings };
+    return { ok: true, settings: this.settings, setVtMl: mode === 'VC' ? Math.round(s.vtMlPerKgPbw * this.pbw) : null, predicted: pred, confirmedOutside: outside, warnings, advisories };
   }
 
   /** Predicted tidal volume, peak/plateau pressure and ventilation factor for settings `s` at the current mechanics (no side effects). */
@@ -135,4 +137,19 @@ export class Ventilator {
     }
     return out;
   }
+}
+
+/**
+ * Advisories against V1 (Young 2019, expert-panel consensus for surgical patients): "The ventilator should initially be
+ * set to a tidal volume of 6–8 ml kg−1 predicted body weight and positive end-expiratory pressure (PEEP) 5 cm H2O. PEEP
+ * should be individualised thereafter." and "ZEEP is not recommended." Advice only: nothing is refused or changed.
+ * In pressure control the tidal volume is the model's predicted volume.
+ */
+export function lungProtectiveAdvisories(mode, s, vtPerKg) {
+  const D = VENT_LIMITS.lungProtectiveDefaults.value; const out = [];
+  if (Number.isFinite(vtPerKg) && (vtPerKg < D.vtMlPerKgPbw[0] - 0.05 || vtPerKg > D.vtMlPerKgPbw[1] + 0.05)) {
+    out.push(`Advisory [V1]: ${mode === 'PC' ? 'predicted ' : ''}tidal volume ${vtPerKg.toFixed(1)} mL/kg PBW is outside the initial ${D.vtMlPerKgPbw[0]}–${D.vtMlPerKgPbw[1]} mL/kg predicted body weight in the lung-protective consensus.`);
+  }
+  if (s.peep === 0) out.push('Advisory [V1]: zero PEEP; the lung-protective consensus states "ZEEP is not recommended".');
+  return out;
 }

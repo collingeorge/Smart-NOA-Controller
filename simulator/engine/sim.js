@@ -993,9 +993,9 @@ class Simulation {
     if (!r.ok) return { ok: false, message: r.reason, needsConfirmation: !!r.needsConfirmation };
     this.ventCtl.manualChange();
     const S = r.settings;
-    const msg = `Ventilator settings entered: ${S.mode === 'VC' ? `volume control ${S.vtMlPerKgPbw} mL/kg PBW (${r.setVtMl} mL)` : `pressure control ${S.pInsp} cmH2O above PEEP`}, rate ${S.rr}/min, PEEP ${S.peep} cmH2O, I:E 1:${(1 / S.ieRatio).toFixed(1)}, high-pressure alarm ${S.pAlarmHigh} cmH2O${r.confirmedOutside ? ` — predicted ${r.confirmedOutside === 'low' ? 'hypoventilation' : 'hyperventilation'} confirmed by the clinician` : ''}${r.warnings.length ? ` — ${r.warnings.join(' ')}` : ''}`;
+    const msg = `Ventilator settings entered: ${S.mode === 'VC' ? `volume control ${S.vtMlPerKgPbw} mL/kg PBW (${r.setVtMl} mL)` : `pressure control ${S.pInsp} cmH2O above PEEP`}, rate ${S.rr}/min, PEEP ${S.peep} cmH2O, I:E 1:${(1 / S.ieRatio).toFixed(1)}, high-pressure alarm ${S.pAlarmHigh} cmH2O${r.confirmedOutside ? ` — predicted ${r.confirmedOutside === 'low' ? 'hypoventilation' : 'hyperventilation'} confirmed by the clinician` : ''}${r.warnings.length ? ` — ${r.warnings.join(' ')}` : ''}${r.advisories.length ? ` — ${r.advisories.join(' ')}` : ''}`;
     this._log('action', msg);
-    return { ok: true, message: msg, settings: S, setVtMl: r.setVtMl, warnings: r.warnings };
+    return { ok: true, message: msg, settings: S, setVtMl: r.setVtMl, warnings: r.warnings, advisories: r.advisories };
   }
 
   /** Return to the simulator's built-in controlled ventilation (clears the entered ventilator settings). */

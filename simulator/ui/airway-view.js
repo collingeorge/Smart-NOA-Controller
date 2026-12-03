@@ -98,7 +98,7 @@ export function createAirwayView(sim, tr) {
       h('div', { class: 'aw-vent-grid' }, num('awv-vt', 'Tidal volume, VC', L.vtMlPerKgPbw, '0.5'), num('awv-pinsp', 'Inspiratory pressure, PC', L.pInsp, '1'),
         num('awv-rr-set', 'Rate', L.rr, '1'), num('awv-peep', 'PEEP', L.peep, '1'), num('awv-ie', 'I:E ratio', L.ieRatio, '0.05'), num('awv-palarm', 'High-pressure alarm', L.pAlarmHigh, '1')),
       h('div', { class: 'btn-row' }, apply, confirmBtn, clear),
-      h('p', { class: 'hint hint--hmi' }, `Predicted body weight ${sim.vent.pbw.toFixed(1)} kg. FiO2 is set with the case FiO2 control. The settings act while the tube is in place and ventilation is on; without them the simulator uses its built-in controlled ventilation. Ranges are simulator limits, not recommendations; lung-protective defaults are pending source verification, so nothing is pre-filled.`),
+      h('p', { class: 'hint hint--hmi' }, `Predicted body weight ${sim.vent.pbw.toFixed(1)} kg. FiO2 is set with the case FiO2 control. The settings act while the tube is in place and ventilation is on; without them the simulator uses its built-in controlled ventilation. Ranges are simulator limits, not recommendations. Lung-protective consensus [V1]: start at a tidal volume of 6–8 mL/kg predicted body weight and PEEP 5 cmH2O, then individualise PEEP; zero PEEP is not recommended. Settings outside this are accepted and an advisory is logged. Nothing is pre-filled.`),
       els.ventOut);
     modePanel = createVentModePanel({ ctl: sim.ventCtl, vent: sim.vent, prefix: 'awv-vm', setMode: (m, o) => sim.setVentMode(m, o),
       approve: (pid) => sim.approveVentProposal(pid), decline: (pid) => sim.declineVentProposal(pid), after: () => render() });

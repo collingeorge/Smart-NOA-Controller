@@ -196,7 +196,7 @@ The page exposes a test hook only when its URL contains `?test=1`: `window.__sma
 
 ## AI assistance
 
-Code, parameter selection and source gathering for this simulator were produced with AI assistance (Anthropic Claude, model claude-opus-5-5, via Claude Code, November 2026) under the owner's direction. Sources were checked through web-search records of labels and publications as recorded in SOURCES.md; independent human verification of every source by the owner is pending. AI was not used to generate data presented as observed. The owner is responsible for the content.
+Code, parameter selection and source gathering for this simulator were produced with AI assistance (Anthropic Claude via Claude Code, November 2026) under the owner's direction. Sources were checked through web-search records of labels and publications as recorded in SOURCES.md; independent human verification of every source by the owner is pending. AI was not used to generate data presented as observed. The owner is responsible for the content.
 
 ## Files
 

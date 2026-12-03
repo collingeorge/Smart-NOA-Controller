@@ -38,7 +38,7 @@ test('rules: every rule has a provenance; guideline rules quote a source that wa
   assert.deepEqual([...AIRWAY_RULES.PLAN_ORDER.value], ['A', 'B', 'C', 'D']);
   assert.match(AIRWAY_RULES.PLAN_ORDER.quote, /tracheal intubation \(Plan A\); supraglottic airway device ventilation \(Plan B\); facemask ventilation \(Plan C\); and emergency front-of-neck airway \(Plan D\)/);
   for (const s of Object.values(AIRWAY_SOURCES)) assert.match(s.doi, /^10\./);
-  assert.equal(VENT_LIMITS.lungProtectiveDefaults.value, null, 'lung-protective defaults pending V1');
+  assert.equal(VENT_LIMITS.lungProtectiveDefaults.provenance, 'guideline'); assert.equal(AIRWAY_SOURCES.V1.read, 'full', 'V1 defaults only after the full text was read');
 });
 
 // ------------------------------------------------------------------ plan state machine
