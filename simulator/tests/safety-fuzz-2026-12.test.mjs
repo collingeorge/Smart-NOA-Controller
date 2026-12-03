@@ -2,6 +2,8 @@
 // invariants hold whatever the learner (or a malformed case file) sends: no non-finite state, no dose above a
 // ceiling, no ventilator setting outside the simulator limits, automatic modes stay inside the clinician's
 // bounds, and the airway plan order and capnography gate cannot be bypassed. Educational simulator only.
+// FUZZ_SCALE=N (default 1) adds seeds and multiplies the iteration counts N times, for longer audit runs:
+//   FUZZ_SCALE=10 node --test tests/safety-fuzz-2026-12.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../engine/sim.js';
@@ -14,6 +16,9 @@ import { VENT_LIMITS, VENT_CONFIRM } from '../data/airway.js';
 import { REAL, runFor, prepareInduction } from './helpers.mjs';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const SCALE = Math.max(1, Math.floor(Number(process.env.FUZZ_SCALE)) || 1);
+/** The fixed seeds, plus (SCALE - 1) times as many extra seeds when FUZZ_SCALE is set. */
+const seeds = (base) => [...base, ...Array.from({ length: base.length * (SCALE - 1) }, (_, i) => base[0] * 100 + i)];
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const HOSTILE = [NaN, Infinity, -Infinity, -1, 0, 1e9, '5', null, undefined, {}, [], true, 1e-12];
 const num = (r, lo, hi) => (r() < 0.25 ? pick(r, HOSTILE) : lo + r() * (hi - lo));
@@ -32,7 +37,7 @@ function assertDoseInvariants(sim, ctx) {
 
 test('fuzz: hostile drug commands never throw, never give a non-finite dose, never pass a dose ceiling', () => {
   const drugs = REAL.DRUGS.map((d) => d.id);
-  for (const seed of [11, 12, 13]) {
+  for (const seed of seeds([11, 12, 13])) {
     const r = rng(seed); const sim = createSimulation({ patient: pt, library: REAL, seed });
     sim.step(1); prepareInduction(sim);
     for (let i = 0; i < 400; i++) {
@@ -55,7 +60,7 @@ test('fuzz: hostile drug commands never throw, never give a non-finite dose, nev
 test('fuzz: hostile ventilator settings are refused or stored inside the simulator limits; extremes need confirmation', () => {
   const r = rng(21); const v = new Ventilator({ patient: { sex: 'male', heightCm: 178 } });
   const keys = ['vtMlPerKgPbw', 'rr', 'peep', 'fio2', 'ieRatio', 'pInsp', 'pAlarmHigh'];
-  for (let i = 0; i < 3000; i++) {
+  for (let i = 0; i < 3000 * SCALE; i++) {
     const s = { mode: pick(r, ['VC', 'PC', 'VC', 'PC', 'XX', undefined]) };
     for (const k of keys) { const L = VENT_LIMITS[k]; s[k] = num(r, L.min - 5, L.max + 5); }
     const confirm = r() < 0.3; let res;
@@ -74,7 +79,7 @@ test('fuzz: hostile ventilator settings are refused or stored inside the simulat
 
 test('fuzz: hostile mode targets are refused; accepted automatic modes stay inside the bounds and limits', () => {
   const r = rng(31);
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 400 * SCALE; i++) {
     const t = { etco2: [num(r, 15, 85), num(r, 15, 85)], spo2Floor: num(r, 75, 100), peakMax: num(r, 10, 65), rr: [num(r, 2, 45), num(r, 2, 45)],
       vtMlPerKgPbw: [num(r, 1, 16), num(r, 1, 16)], fio2: [num(r, 0.1, 1.1), num(r, 0.1, 1.1)] };
     const settings = { mode: 'VC', vtMlPerKgPbw: 7, rr: 12, peep: 5, fio2: 0.5, ieRatio: 0.5, pAlarmHigh: 35 };
@@ -86,7 +91,7 @@ test('fuzz: hostile mode targets are refused; accepted automatic modes stay insi
   }
   // Long automatic runs with random valid bounds and random events: settings never leave bounds or limits.
   let autoSteps = 0;
-  for (const seed of [41, 42, 43, 44]) {
+  for (const seed of seeds([41, 42, 43, 44])) {
     const rr = rng(seed); const s = createSimulation({ patient: pt, library: REAL, seed }); const w = s.patient.weightKg;
     s.action('set_fio2:1'); runFor(s, 180); prepareInduction(s);
     s.administer({ drugId: 'propofol', kind: 'bolus', amount: 2 * w, amountUnit: 'mg' }); runFor(s, 60);
@@ -118,7 +123,7 @@ test('fuzz: hostile mode targets are refused; accepted automatic modes stay insi
 });
 
 test('fuzz: random airway action sequences cannot skip plans, reach front-of-neck without CICO, or secure without CO2', () => {
-  for (const seed of [51, 52, 53, 54, 55, 56]) {
+  for (const seed of seeds([51, 52, 53, 54, 55, 56])) {
     const r = rng(seed); const hard = r() < 0.5;
     const c = new AirwayCore({ patient: hard ? { airway: { mallampati: 4, difficultHistory: true, limitedMouthOpening: true, limitedNeck: true } } : pt, seed });
     if (r() < 0.8) c.setAnaesthetised();
