@@ -65,7 +65,7 @@ function restartSim() {
   const p = getPatient();
   store.sim = createSimulation({ patient: p, plan: exportPlan(store.plan), seed: store.seed, interlocks: store.interlocks, library: lib });
   store.simKey = simKey();
-  store.run = { ...newRunState(), testClock: !!(store.run && store.run.testClock) };
+  store.run = { ...newRunState(), testClock: !!(store.run && store.run.testClock), airwayView: (store.run && store.run.airwayView) || 'both' };
   return store.sim;
 }
 function ensureSim() { if (!store.sim || store.simKey !== simKey()) restartSim(); return store.sim; }
@@ -388,6 +388,7 @@ try {
       /** Palliative modules: plain-data snapshot, step-driven clock, synchronous advance by `min` simulated minutes. */
       pal: () => palSnapshot(),
       palTestClock: (on) => { pal.testClock = !!on; return pal.testClock; },
+      airwayView: () => (store.run ? { view: store.run.airwayView, traces: Object.fromEntries(['co2', 'pleth', 'paw'].map((k) => [k, (store.run.awTraces || {})[k] ? store.run.awTraces[k].length : 0])), maxPaw: store.run.awTraces ? Math.max(0, ...store.run.awTraces.paw) : 0, maxCo2: store.run.awTraces ? Math.max(0, ...store.run.awTraces.co2) : 0 } : null),
       airway: () => airwaySnapshot(),
       airwayClock: (on) => airwayTest.clock(on),
       airwayAdvance: (sec) => airwayTest.advance(sec),

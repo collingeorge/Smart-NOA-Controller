@@ -9,6 +9,8 @@ import { evaluateContraindications, interpretCeilings, recommend, convertRateSaf
 import { createPkModel, isInhaled, isNitrous, referenceRegimen, ROUTE_KA_ILLUSTRATIVE, perfusionKaFactor } from './pk.js';
 import { combineEffects, patientModifiers, tofFromTwitches, SEDATION_RANK, PROFILES, PATIENT_MODS } from './pd.js';
 import { Physiology } from './physiology.js';
+import { Ventilator } from './ventilator.js';
+import { AIRWAY_MODEL } from '../data/airway.js';
 import { recordMonitorSample, summarizeMonitor } from './monitor-summary.js';
 import { buildParameterInventory } from './inventory.js';
 import { InterlockCore, CONTROLLED, PY_TO_SIM_ID, SIM_TO_PY_ID, PY_RATE_UNITS, NOA_CONFIG, aboveCeiling, LATCH_CODES } from './interlocks.js';
@@ -159,6 +161,10 @@ class Simulation {
     this.depthAdvisor = null; // set by engine/depth-advisory.js createDepthAdvisor(); text only, never doses, not an alarm
     this.stats = { depthOutOfBandSec: 0, timeMapBelow65Sec: 0, minSpo2: Infinity, maxHr: -Infinity, minHr: Infinity, maxMap: -Infinity, minMap: Infinity, interlockEvents: [], timedCancellations: [], extubation: null, monitor: {} };
     this.maskVentSec = 0;
+    // Mechanical ventilator shared with the airway view (engine/ventilator.js). Until the learner enters settings,
+    // the case uses the simulator's built-in controlled ventilation (unchanged behaviour); entered settings then
+    // drive the delivered ventilation, the controlled rate and the airway pressures. Illustrative, not clinical.
+    this.vent = new Ventilator({ patient: { sex: p.sex, heightCm: p.heightCm } });
     this.depots = [];
     this.fluid = { retainedMl: 0, pendingMl: 0, sepsisNoteLogged: false, cautionsLogged: new Set() };
     this.lido = { pretreatAt: [], analgesicAt: [], warned: false, loadCharged: 0 };
@@ -200,7 +206,7 @@ class Simulation {
       vitals: { hr: b.hr, sbp: b.sbp, dbp: b.dbp, map: Math.round(p.map), spo2: b.spo2, rr: b.rr, etco2: 36, depthIndex: 97, sedationLevel: 'awake', tofCount: 4, tofRatio: 1 },
       sensors: { hr: 'ok', map: 'ok', spo2: 'ok' },
       drugs,
-      airway: { secured: false, confirmed: false, co2Breaths: 0, ventilated: false, maskVentilation: false, fio2: 0.21, preoxygenationAt: null, jawThrust: false },
+      airway: { secured: false, confirmed: false, co2Breaths: 0, ventilated: false, maskVentilation: false, fio2: 0.21, preoxygenationAt: null, jawThrust: false, vent: null },
       fluids: { crystalloidMl: 0, infusingMl: 0, boluses: [], byType: Object.fromEntries(listFluids(this.lib).map((f) => [f.id, { bolusMl: 0, maintenanceMl: 0 }])), maintenance: { fluidId: null, rateMlH: 0, sinceSec: null } },
       prophylaxis: { indicated: this.plan.prophylaxisIndicated, doses: [], window: null, redose: { due: false, items: [] }, checklistAcknowledged: null },
       surgery: { stimulus: 'none' },
@@ -958,12 +964,48 @@ class Simulation {
         if (this.state.phase !== 'emergence') return no('Enter emergence before extubation.');
         if (!r.ready) return no(`Extubation blocked: ${r.criteria.filter((c) => !c.met).map((c) => c.label).join('; ')}.`);
         this.stats.extubation = { tSec: t, ...r };
-        a.secured = false; a.confirmed = false; a.co2Breaths = 0; a.ventilated = false; this.stim.extubatedAt = t;
+        a.secured = false; a.confirmed = false; a.co2Breaths = 0; a.ventilated = false; this.stim.extubatedAt = t; a.vent = null; this.vent.running = false;
         for (const def of this.armed.splice(0)) this._startEvent(def);
         return ok('Extubated — readiness met');
       }
       default: return no(`Unknown action '${id}'`);
     }
+  }
+
+  /**
+   * Enter ventilator settings for the case (airway view). s = { mode: 'VC'|'PC', vtMlPerKgPbw | pInsp, rr, peep,
+   * ieRatio, pAlarmHigh }; FiO2 stays the case FiO2 (set_fio2). Validated against the simulator plausibility limits
+   * (data/airway.js VENT_LIMITS: simulator limits, not clinical recommendations). Settings take effect while the
+   * tracheal tube is in place and ventilation is on. Returns { ok, message }.
+   */
+  setVentilator(s = {}) {
+    if (this.plan.mode === 'MAC') return { ok: false, message: 'Ventilator settings apply to the general anaesthesia pathway only.' };
+    const r = this.vent.setSettings({ ...s, fio2: this.state.airway.fio2 });
+    if (!r.ok) return { ok: false, message: r.reason };
+    const S = r.settings;
+    const msg = `Ventilator settings entered: ${S.mode === 'VC' ? `volume control ${S.vtMlPerKgPbw} mL/kg PBW (${r.setVtMl} mL)` : `pressure control ${S.pInsp} cmH2O above PEEP`}, rate ${S.rr}/min, PEEP ${S.peep} cmH2O, I:E 1:${(1 / S.ieRatio).toFixed(1)}, high-pressure alarm ${S.pAlarmHigh} cmH2O`;
+    this._log('action', msg);
+    return { ok: true, message: msg, settings: S, setVtMl: r.setVtMl };
+  }
+
+  /** Return to the simulator's built-in controlled ventilation (clears the entered ventilator settings). */
+  clearVentilator() {
+    this.vent.settings = null; this.vent.running = false; this.vent.last = null; this.state.airway.vent = null;
+    this._log('action', 'Ventilator settings cleared: built-in controlled ventilation');
+    return { ok: true, message: 'Ventilator settings cleared; the simulator\'s built-in controlled ventilation is used.' };
+  }
+
+  _ventStep(ev) {
+    const a = this.state.airway; const V = this.vent;
+    const on = a.secured && a.ventilated && !!V.settings;
+    V.running = on;
+    V.setMechanics({ resistance: AIRWAY_MODEL.RESISTANCE_NORMAL * (1 + (AIRWAY_MODEL.BRONCHOSPASM_RESISTANCE_FACTOR - 1) * (ev.bronchospasm || 0)) });
+    if (!on) { a.vent = null; return; }
+    const b = V.breath('lungs');
+    ev.ventFactor *= V.ventFactor(); ev.controlledRr = V.settings.rr;
+    a.vent = { mode: V.settings.mode, rr: V.settings.rr, peep: V.settings.peep, ieRatio: V.settings.ieRatio, peak: b.peak, plateau: b.plateau, exhaledMl: b.exhaled, setVtMl: b.vtSet, minuteVolumeL: b.minuteVolumeL, ventFactor: V.ventFactor(), alarms: b.alarms.map((x) => ({ ...x })) };
+    const high = b.alarms.find((x) => x.code === 'high_pressure');
+    if (high) this.alarmMgr.pulse(this.state.tSec, 'vent_high_pressure', 'high', high.message);
   }
 
   /** Runs one explicit interlock action on the core at time t; logs/records its events; refusal → { ok:false }. */
@@ -1225,6 +1267,7 @@ class Simulation {
       ev.mapFrac += (p.mapFrac || 0) * I; ev.hrFrac += (p.hrFrac || 0) * I;
       if (p.hrMult) ev.hrMult *= 1 - (1 - p.hrMult) * I;
       if (p.ventFactor !== undefined) ev.ventFactor *= 1 - (1 - p.ventFactor) * I;
+      if (p.counteredBy && p.counteredBy._bronchodilation) ev.bronchospasm = Math.max(ev.bronchospasm || 0, I);
       ev.aaAdd += (p.aaAdd || 0) * I; ev.etco2GapAdd += (p.etco2GapAdd || 0) * I; ev.stimulus += (p.stimulus || 0) * I;
       if (p.laryngospasm && I > 0.5) ev.laryngospasm = true;
       if (p.sensor && I > 0) ev.sensors.add(p.sensor);
@@ -1388,6 +1431,9 @@ class Simulation {
       const rise = Math.max(0, (m.model.dial - m.model.et) / (m.macAgeAdjusted || 1));
       ev.hrFrac += STIMULUS.DES_RAPID_RISE_HR * clamp(rise - STIMULUS.DES_RAPID_RISE_START_MAC, 0, 1); ev.mapFrac += STIMULUS.DES_RAPID_RISE_MAP * clamp(rise - STIMULUS.DES_RAPID_RISE_START_MAC, 0, 1);
     }
+
+    // 8b. ventilator (only once the learner has entered settings; otherwise built-in controlled ventilation)
+    this._ventStep(ev);
 
     // 9. physiology
     const out = this.phys.step(h, { effects, airway: S.airway, stimulus: stim, ev });

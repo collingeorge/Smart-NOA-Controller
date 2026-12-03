@@ -250,6 +250,27 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await toSurgery(page);
       let s = await lite(page);
       assert.ok(s.phase === 'maintenance' && s.airway.secured && s.airway.ventilated, 'maintenance');
+      // Airway view on the same screen (default "Both"): same patient and clock; ventilator settings drive the case.
+      assert.ok(await page.isVisible('#awv'), 'airway view shown with the anaesthesia monitor');
+      assert.ok(await page.isVisible('#mon-charts'), 'anaesthesia charts shown in Both view');
+      let av = await page.evaluate(() => window.__smartNoa.airwayView());
+      assert.equal(av.view, 'both'); assert.equal(av.traces.co2, 150); assert.ok(av.maxCo2 > 20, 'capnogram shows CO2 returning');
+      assert.match(await page.textContent('#awv-status'), /exhaled CO2 confirmed/);
+      assert.equal((await page.textContent('#awv-paw')).trim(), '—', 'no pressures before ventilator settings are entered');
+      await page.selectOption('#awv-mode', 'VC');
+      for (const [id, v] of [['#awv-vt', '7'], ['#awv-rr-set', '14'], ['#awv-peep', '5'], ['#awv-ie', '0.5'], ['#awv-palarm', '35']]) await page.fill(id, v);
+      await page.click('#awv-vent-set');
+      assert.match(await page.textContent('#awv-vent-out'), /Ventilator settings entered: volume control 7 mL\/kg PBW/);
+      await adv(page, 30);
+      s = await lite(page); assert.equal(s.v.rr, 14); assert.equal(s.airway.vent.rr, 14);
+      assert.match(await page.textContent('#awv-paw'), /^\d+\/\d+$/);
+      av = await page.evaluate(() => window.__smartNoa.airwayView()); assert.ok(av.maxPaw > 5, 'airway-pressure trace drawn');
+      assert.ok((await page.textContent('#awv-seq')).includes('✓ Ventilate'));
+      await page.click('#mon-view-anesthesia'); assert.ok(!(await page.isVisible('#awv')), 'Anesthesia view hides the airway monitor');
+      await page.click('#mon-view-airway'); assert.ok(await page.isVisible('#awv')); assert.ok(!(await page.isVisible('#mon-charts')), 'Airway view hides the anaesthesia charts'); await shot(page, '4-run-airway-view.png');
+      assert.ok(await page.isVisible('#ph-endsurgery') || await page.isVisible('#aw-fio2'), 'case controls stay available in Airway view');
+      await page.click('#mon-view-both'); assert.ok(await page.isVisible('#awv') && await page.isVisible('#mon-charts'));
+      s = await lite(page);
       await page.selectOption('#aw-fio2', '0.5'); await page.click('#aw-fio2-set');
       await advanceUntil(page, (x) => x.t > s.t + 600, { maxSec: 700, chunk: 60, label: '10 min maintenance' });
       assert.notEqual((await page.textContent('#tile-mac .tile__value')).trim(), '—', 'total MAC shown');
@@ -271,6 +292,8 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.waitForSelector('#ext-confirm');
       await page.click('#ext-confirm');
       assert.equal((await simState(page)).airway.secured, false);
+      assert.ok((await page.textContent('#awv-seq')).includes('✓ Emergence'), 'airway sequence completes at extubation');
+      assert.equal((await page.textContent('#awv-paw')).trim(), '—', 'ventilator readout ends at extubation');
       await page.click('#mon-debrief'); await page.waitForSelector('#db-download');
       assert.doesNotMatch(await page.textContent('main'), /\[object /, 'debrief never shows [object …]'); { const rl = await page.$$eval('#db-root .ready-list li, main .ready-list li', (ls) => ls.map((l) => l.textContent)); for (const row of rl) assert.match(row, / — /, `debrief readiness row: ${row}`); }
       assert.match(await page.textContent('main'), /Extubated at .* readiness met/);

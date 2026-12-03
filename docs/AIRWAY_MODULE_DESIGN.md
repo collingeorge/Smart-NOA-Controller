@@ -1,6 +1,6 @@
 # Smart NOA: airway management module (design draft for owner review)
 
-Status: **design approved by the owner (2 Dec 2026); engine built (PR #35); airway screen built (`ui/airway.js`, module button "Airway management", UI smoke test)** (`engine/airway.js`, `engine/ventilator.js`, `engine/waveforms.js`, `engine/airway-session.js`, `data/airway.js`, `tests/airway-engine.test.mjs`). Guideline numbers whose full text has not been read stay `pending_source` and are not enforced. Educational simulation with fictional adult patients only. Not a medical device, not medical advice, not clinically validated. Nothing here is a clinical standard; every number the engine uses comes from a source quoted verbatim in `SOURCES.md` or is labelled a simulator convention.
+Status: **design approved by the owner (2 Dec 2026); engine built (PR #35); airway screen built (`ui/airway.js`, module button "Airway management", UI smoke test); connected to the perioperative case (3 Dec 2026: Run screen view Anesthesia | Airway | Both, shared ventilator)** (`engine/airway.js`, `engine/ventilator.js`, `engine/waveforms.js`, `engine/airway-session.js`, `data/airway.js`, `tests/airway-engine.test.mjs`). Guideline numbers whose full text has not been read stay `pending_source` and are not enforced. Educational simulation with fictional adult patients only. Not a medical device, not medical advice, not clinically validated. Nothing here is a clinical standard; every number the engine uses comes from a source quoted verbatim in `SOURCES.md` or is labelled a simulator convention.
 
 ## 1. Purpose and audience
 
@@ -95,6 +95,14 @@ Proposed engine pieces:
 - `engine/waveforms.js`: capnogram, plethysmograph, pressure, flow and volume traces from the model state.
 - `data/airway.js`: sourced rules and thresholds, each with source ID, verbatim quote and provenance (as in `data/drugs.js`).
 - Tests, stress runs and parity of the safety rules, in line with the existing suites.
+
+## 7a. Connection to the perioperative case (built 3 Dec 2026)
+
+- **One patient, one clock, one physiology.** The Run screen has a view switch: *Anesthesia* (the existing monitor), *Airway* (airway monitor plus the case controls), *Both* (default; the airway monitor above the anaesthesia monitor). Switching views never changes the case and does not end guided or automatic mode.
+- **Airway monitor for the running case** (`ui/airway-view.js`): capnogram, plethysmograph and airway-pressure traces generated from the case state; SpO2, EtCO2, rate, peak/plateau, exhaled tidal volume, FiO2; a breathing and airway sequence (preoxygenation → bag-mask ready → induction → block → intubation → CO2 confirmation → ventilation → extubation when ready) ticked from the engine state, never by the learner.
+- **Ventilator drives the case** (`Simulation.setVentilator`, `engine/ventilator.js`): once the learner enters settings, delivered ventilation, controlled rate and airway pressures follow them while the tube is in place; extubation ends it. Without settings the case keeps the built-in controlled ventilation (unchanged behaviour). Bronchospasm-type events raise airway resistance, so the pressure trace and the high-pressure alarm respond (illustrative factor).
+- **Unchanged:** induction, intubation (`secure_airway`), the seven-breath CO2 confirmation that guided mode waits for, and the extubation readiness gate.
+- **Not yet in the case:** the Plan A–D failed-intubation drill (attempts, SGA, CICO, front-of-neck access) stays in the standalone Airway management module; bringing it into the case is a later step.
 
 ## 8. Before any code: decisions and open items
 

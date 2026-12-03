@@ -70,6 +70,9 @@ export const AIRWAY_MODEL = Object.freeze({
   COMPLIANCE_NORMAL: 50, RESISTANCE_NORMAL: 8,
   ENDOBRONCHIAL_COMPLIANCE_FACTOR: 0.5,
   SGA_LEAK_FRACTION: 0.1,
+  // Perioperative case: airway resistance multiplier at full intensity of a bronchospasm-type event (illustrative),
+  // so the airway-pressure trace rises when the simulated case develops bronchospasm or anaphylaxis.
+  BRONCHOSPASM_RESISTANCE_FACTOR: 8,
 });
 
 /** Device improvements to the laryngoscopy view (illustrative grade improvement, never below grade 1). */

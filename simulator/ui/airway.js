@@ -55,7 +55,7 @@ function advance(sec) {
   refresh();
 }
 
-function drawTrace(canvas, data, { min, max, color, label }) {
+export function drawTrace(canvas, data, { min, max, color, label, n = WINDOW_SEC * SPS }) {
   if (!canvas || !canvas.getContext) return;
   const dpr = window.devicePixelRatio || 1; const w = Math.max(200, canvas.clientWidth || 300); const hgt = Math.max(60, canvas.clientHeight || 70);
   if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr); }
@@ -63,7 +63,7 @@ function drawTrace(canvas, data, { min, max, color, label }) {
   g.strokeStyle = '#2c4d63'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, hgt - 1); g.lineTo(w, hgt - 1); g.stroke();
   g.fillStyle = '#b5c6d2'; g.font = '11px sans-serif'; g.fillText(label, 6, 12);
   if (!data.length) return;
-  const n = WINDOW_SEC * SPS; const x0 = w - (data.length / n) * w;
+  const x0 = w - (data.length / n) * w;
   g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
   data.forEach((v, i) => { const x = x0 + (i / n) * w; const y = hgt - 4 - ((v - min) / (max - min)) * (hgt - 18); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
   g.stroke();

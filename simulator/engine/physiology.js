@@ -83,7 +83,7 @@ export class Physiology {
     // ---- ventilation
     const sp = this.spontaneous(effects, airway, ev);
     let veff = sp.s, rr, supported = false;
-    if (airway.secured && airway.ventilated) { veff = 1 * ev.ventFactor; rr = PHYS.CONTROLLED_RR; supported = true; }
+    if (airway.secured && airway.ventilated) { veff = 1 * ev.ventFactor; rr = ev.controlledRr || PHYS.CONTROLLED_RR; supported = true; }
     else if (airway.maskVentilation) { veff = Math.max(sp.s, (ev.laryngospasm ? GAINS.MASK_VENT_LARYNGOSPASM : GAINS.MASK_VENT_EFFECTIVE) * ev.ventFactor); rr = PHYS.CONTROLLED_RR; supported = true; }
     else rr = sp.s > 0.05 ? Math.max(4, this.rr0 * (0.35 + 0.65 * Math.min(1, sp.s))) : 0;
     const apnoeic = !supported && veff < 0.05;
