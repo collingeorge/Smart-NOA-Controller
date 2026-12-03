@@ -123,3 +123,11 @@ test('V1 lung-protective settings: an advisory outside 6–8 mL/kg PBW or with z
   const r = s.setVentilator({ ...VC, vtMlPerKgPbw: 10, rr: 10 }); assert.equal(r.ok, true);
   assert.ok(s.state.log.some((e) => /Ventilator settings entered[\s\S]*Advisory \[V1\]/.test(e.text || e.message || '')));
 });
+
+test('CICO is never blocked, but declaring it before any SGA or facemask rescue attempt is flagged for the debrief', () => {
+  const c = new AirwayCore({ patient: pt, seed: 1 }); c.setAnaesthetised();
+  assert.equal(c.declareCICO().plan, 'D'); assert.ok(c.events.some((e) => e.code === 'cico_without_rescue'));
+  const d = new AirwayCore({ patient: pt, seed: 1 }); d.setAnaesthetised();
+  d.declareFailure('a'); d.insertSGA(); d.declareCICO();
+  assert.equal(d.plan, 'D'); assert.ok(!d.events.some((e) => e.code === 'cico_without_rescue'));
+});
