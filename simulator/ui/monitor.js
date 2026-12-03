@@ -18,6 +18,7 @@ import { advisoryCard, depthAdvisoryCard } from './advisory.js';
 import { createDepthAdvisor } from '../engine/depth-advisory.js';
 import { TEACHING_GUARDS } from '../engine/teaching-ceilings.js';
 import { CLINICIAN_RESPONSIBILITY, NOA_CONFIG } from '../engine/interlocks.js';
+import { createAirwayView, sampleAirway, newAirwayTraces, AIRWAY_VIEWS } from './airway-view.js';
 
 const GA_BAND = TIMING_CONFIG.GA_DEPTH_BAND.value;
 const DEPTH_LABEL = 'Processed-EEG depth index (BIS-style, simulated)';
@@ -40,7 +41,7 @@ export function tofDepthText(count, ratio) {
 }
 
 export function newRunState() {
-  return { speed: 20, playing: false, hist: { t: [], hr: [], map: [], spo2: [], depth: [], mac: [], ce: {} }, lastSample: -Infinity, overrides: [], seenAlarms: new Set(), uiLog: [], learningComparisons: [], auto: null, autoStart: null, autoListener: null };
+  return { speed: 20, playing: false, hist: { t: [], hr: [], map: [], spo2: [], depth: [], mac: [], ce: {} }, lastSample: -Infinity, overrides: [], seenAlarms: new Set(), uiLog: [], learningComparisons: [], auto: null, autoStart: null, autoListener: null, airwayView: 'both', awTraces: newAirwayTraces() };
 }
 
 export function renderMonitor(ctx, main) {
@@ -731,6 +732,25 @@ export function renderMonitor(ctx, main) {
   const logPanel = h('section', { class: 'hmi-panel hmi-panel--wide', 'aria-labelledby': 'mon-log-h' }, h('h3', { id: 'mon-log-h' }, 'Event log'),
     h('div', { class: 'inline-form' }, h('label', { for: 'log-filter', class: 'label' }, 'Show'), logFilter), logList);
 
+  // ---------------- airway view (same patient and clock): Anesthesia | Airway | Both. Switching views only changes
+  // what is shown, so it is not manual control of the case (data-auto-safe).
+  if (!run.awTraces) run.awTraces = newAirwayTraces();
+  if (!AIRWAY_VIEWS.some(([k]) => k === run.airwayView)) run.airwayView = 'both';
+  const awView = createAirwayView(sim, run.awTraces);
+  const viewBtns = AIRWAY_VIEWS.map(([k, label]) => {
+    const b = h('button', { type: 'button', class: 'btn btn--hmi', id: `mon-view-${k}`, dataset: { view: k }, 'aria-pressed': String(run.airwayView === k) }, label);
+    b.addEventListener('click', () => { setView(k); announce(`${label} view.`); });
+    return b;
+  });
+  const viewGroup = h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'View', 'data-auto-safe': 'view' }, h('span', { class: 'label' }, 'View'), viewBtns);
+  function setView(k) {
+    run.airwayView = k;
+    for (const b of viewBtns) b.setAttribute('aria-pressed', String(b.dataset.view === k));
+    const hmi = document.getElementById('hmi');
+    if (hmi) for (const [v] of AIRWAY_VIEWS) hmi.classList.toggle(`hmi--view-${v}`, v === k);
+    if (k !== 'anesthesia') awView.render();
+  }
+
   const toDebrief = h('button', { type: 'button', class: 'btn btn--primary', id: 'mon-debrief' }, 'Finish → Debrief');
   toDebrief.addEventListener('click', () => ctx.go(5));
 
@@ -742,8 +762,9 @@ export function renderMonitor(ctx, main) {
         h('div', { class: 'hmi-toolbar__group' }, h('span', { class: 'label' }, 'Sim time'), clock, phaseEl),
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Playback' }, playBtn, stepBtns),
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Speed' }, h('span', { class: 'label' }, 'Speed'), speedBtns),
+        viewGroup,
         h('div', { class: 'hmi-toolbar__group' }, ilBadge, restartBtn)),
-      fb, susBanner, holdBanner, autoPanel, advRun.el, depthRun.el,
+      fb, susBanner, holdBanner, autoPanel, advRun.el, depthRun.el, awView.el,
       h('div', { class: 'hmi-grid' },
         h('div', { class: 'hmi-main' }, tileGrid, chartGrid, drugPanel),
         h('div', { class: 'hmi-side' }, alarmPanel, ilPanel, abxPanel, phasePanel, readyPanel, airwayPanel, fluidPanel, intPanel)),
@@ -752,6 +773,7 @@ export function renderMonitor(ctx, main) {
 
   // Buttons that only show information or pre-fill a form (source tags, drug-row Bolus/Adjust)
   // are not manual control and do not end guided/automatic mode (2026-11 audit, finding 6).
+  setView(run.airwayView);
   document.getElementById('hmi').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || b.disabled || !run.auto || !run.auto.active || b.closest('[data-auto-safe]') || b.classList.contains('src-tag')) return;
@@ -789,7 +811,7 @@ export function renderMonitor(ctx, main) {
     inAdvance = true;
     try {
       for (let i = 0; i < sec; i++) {
-        sim.step(1); sample();
+        sim.step(1); sample(); sampleAirway(sim, run.awTraces);
         for (const decision of run.learningComparisons) {
           if (!decision.after && sim.state.tSec >= decision.before.tSec + 30) decision.after = learningVitals();
         }
@@ -833,6 +855,7 @@ export function renderMonitor(ctx, main) {
 
   function render() {
     if (!alive) return;
+    if (run.airwayView !== 'anesthesia') awView.render();
     const S = sim.state; const V = S.vitals; const A = S.airway;
     setText(clock, fmtClock(S.tSec)); setText(phaseEl, phaseLabel(S.phase));
     // tiles

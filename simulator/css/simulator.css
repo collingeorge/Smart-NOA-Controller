@@ -471,3 +471,17 @@ select.input { padding-right: 1.8rem; }
 .seq-done { color: var(--muted); }
 #aw-status { font-weight: 600; }
 
+
+/* Airway view inside the Run screen (ui/airway-view.js): Anesthesia | Airway | Both */
+.hmi--view-anesthesia .aw-view { display: none; }
+.hmi--view-airway .hmi-main { display: none; }
+.hmi--view-airway .hmi-grid { grid-template-columns: minmax(0, 1fr); }
+.aw-view { margin-top: .6rem; }
+.aw-view__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
+.aw-view__grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: .8rem; }
+.aw-view .tiles { margin-top: .4rem; }
+.il-badge--amber { color: #1d1600; background: var(--al-med-hmi); border-color: var(--al-med-hmi); }
+@media (max-width: 900px) { .aw-view__grid { grid-template-columns: minmax(0, 1fr); } }
+.aw-vent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .4rem .8rem; }
+.aw-vent-grid .input--num { width: 100%; max-width: 9rem; }
+.aw-view .hmi-panel { margin-top: .6rem; }
