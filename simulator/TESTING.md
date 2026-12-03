@@ -2,7 +2,7 @@
 
 > Fictional-patient educational simulator. Not a medical device and not validated for clinical use. This page lists every automated and manual test that covers the simulator and its website, what each one checks, the latest results, the audit history and what remains untested. The web version is the simulator's **Testing & audit** page (`/simulator/audit`).
 
-Last updated: 3 December 2026. Live release: collinbgeorge.com build 06n (Smart-NOA-Controller `334f334`). The latest audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
+Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare version `6c00cfd6` (build 07a, Smart-NOA-Controller `cc2b3fd`). The latest audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
 
 ## How to verify these results yourself
 
@@ -121,7 +121,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 
 | Date | Record | Summary |
 |---|---|---|
-| 3 Dec 2026 | [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md) | Four passes. Audit 1 (build 06k): CICO before any rescue attempt now flagged; development-tool advisory fixed; seeded safety stress tests added. 06l deploy check: unreadable airway text, including an invisible guided-ventilation proposal, fixed in 06m with a contrast test. Audit 2 (build 06m): safety stress at ten times its size and a whole-site contrast scan, both clean; two CI problems fixed (a browser test failing on every push; a Python security scan that skipped every file). Audit 3 (build 06n): all suites pass, safety stress at twenty-five times its size, no findings |
+| 3 Dec 2026 | [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md) | Five passes. Audit 1 (build 06k): CICO before any rescue attempt now flagged; development-tool advisory fixed; seeded safety stress tests added. 06l deploy check: unreadable airway text, including an invisible guided-ventilation proposal, fixed in 06m with a contrast test. Audit 2 (build 06m): safety stress at ten times its size and a whole-site contrast scan, both clean; two CI problems fixed (a browser test failing on every push; a Python security scan that skipped every file). Audit 3 (build 06n): all suites pass, safety stress at twenty-five times its size, no findings. Audit 4 (build 07a, live): all suites pass again; 846 of 846 live files identical and 24 of 24 live engine checks; no findings |
 | 29–30 Nov 2026 | [AUDIT-2026-11-29.md](AUDIT-2026-11-29.md) | Regression, safety and penetration-style testing of the live release. 7 findings fixed, including no limit on repeated doses for 11 drugs. CI added for browser, Python and static-analysis checks |
 | 27 Nov 2026 | [AUDIT_2026-11.md](AUDIT_2026-11.md) (Review of 06b) | Repeated IV lidocaine loading accepted; overlap message double-counted; both fixed |
 | 26 Nov 2026 | AUDIT_2026-11.md (External audit fixes) | Three findings fixed |
