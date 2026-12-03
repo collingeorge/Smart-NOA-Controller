@@ -80,18 +80,23 @@ export function createAirwayView(sim, tr) {
     const num = (id, label, lim, step) => h('div', { class: 'field field--sm' }, h('label', { class: 'label', for: id }, `${label} (${lim.min}–${lim.max} ${lim.unit})`), h('input', { id, class: 'input input--num', type: 'number', step, min: lim.min, max: lim.max }));
     const mode = h('select', { id: 'awv-mode', class: 'input input--hmi' }, h('option', { value: 'VC' }, 'Volume control'), h('option', { value: 'PC' }, 'Pressure control'));
     const apply = h('button', { type: 'button', class: 'btn btn--hmi', id: 'awv-vent-set' }, 'Apply ventilator settings');
-    apply.addEventListener('click', () => {
+    // Settings outside the model's confirmation band need a second, explicit click (logged as a clinician confirmation).
+    const confirmBtn = h('button', { type: 'button', class: 'btn btn--hmi btn--warn', id: 'awv-vent-confirm', hidden: true }, 'Confirm and apply these settings');
+    const submit = (confirm) => {
       const g = (id) => { const x = document.getElementById(id).value; return x === '' ? NaN : Number(x); };
-      const r = sim.setVentilator({ mode: mode.value, vtMlPerKgPbw: g('awv-vt'), pInsp: g('awv-pinsp'), rr: g('awv-rr-set'), peep: g('awv-peep'), ieRatio: g('awv-ie'), pAlarmHigh: g('awv-palarm') });
+      const r = sim.setVentilator({ mode: mode.value, vtMlPerKgPbw: g('awv-vt'), pInsp: g('awv-pinsp'), rr: g('awv-rr-set'), peep: g('awv-peep'), ieRatio: g('awv-ie'), pAlarmHigh: g('awv-palarm') }, { confirm });
+      confirmBtn.hidden = !r.needsConfirmation;
       setText(els.ventOut, r.message); announce(r.message, !r.ok); render();
-    });
+    };
+    apply.addEventListener('click', () => submit(false));
+    confirmBtn.addEventListener('click', () => submit(true));
     const clear = h('button', { type: 'button', class: 'btn btn--hmi', id: 'awv-vent-clear' }, 'Use built-in ventilation');
     clear.addEventListener('click', () => { const r = sim.clearVentilator(); setText(els.ventOut, r.message); announce(r.message); render(); });
     ventCard = h('div', { class: 'hmi-panel', 'aria-labelledby': 'awv-vent-h' }, h('h4', { id: 'awv-vent-h' }, 'Ventilator for this case'),
       h('div', { class: 'field field--sm' }, h('label', { class: 'label', for: 'awv-mode' }, 'Mode'), mode),
       h('div', { class: 'aw-vent-grid' }, num('awv-vt', 'Tidal volume, VC', L.vtMlPerKgPbw, '0.5'), num('awv-pinsp', 'Inspiratory pressure, PC', L.pInsp, '1'),
         num('awv-rr-set', 'Rate', L.rr, '1'), num('awv-peep', 'PEEP', L.peep, '1'), num('awv-ie', 'I:E ratio', L.ieRatio, '0.05'), num('awv-palarm', 'High-pressure alarm', L.pAlarmHigh, '1')),
-      h('div', { class: 'btn-row' }, apply, clear),
+      h('div', { class: 'btn-row' }, apply, confirmBtn, clear),
       h('p', { class: 'hint hint--hmi' }, `Predicted body weight ${sim.vent.pbw.toFixed(1)} kg. FiO2 is set with the case FiO2 control. The settings act while the tube is in place and ventilation is on; without them the simulator uses its built-in controlled ventilation. Ranges are simulator limits, not recommendations; lung-protective defaults are pending source verification, so nothing is pre-filled.`),
       els.ventOut);
   }
@@ -109,7 +114,8 @@ export function createAirwayView(sim, tr) {
     setText(els.spo2, S.sensors.spo2 === 'fault' || !isNum(V.spo2) ? '—' : V.spo2);
     setText(els.etco2, isNum(V.etco2) ? V.etco2 : '—'); setText(els.rr, isNum(V.rr) ? V.rr : '—');
     setText(els.paw, vt ? `${vt.peak.toFixed(0)}/${vt.plateau.toFixed(0)}` : '—'); setText(els.vte, vt ? Math.round(vt.exhaledMl) : '—'); setText(els.fio2, A.fio2.toFixed(2));
-    const st = A.confirmed ? ['Tube in place; exhaled CO2 confirmed', 'green'] : A.secured ? ['Tube placed; confirming with exhaled CO2', 'amber'] : A.maskVentilation ? ['Bag-mask ventilation', 'amber'] : ['No airway device', isGA && S.phase !== 'premed' && S.phase !== 'emergence' && sim.stim.extubatedAt === null ? 'red' : 'green'];
+    const co2n = Math.min(7, Math.floor((A.co2Breaths || 0) + 1e-9));
+    const st = A.confirmed ? ['Tube in place; exhaled CO2 confirmed', 'green'] : A.secured ? [co2n >= 7 ? 'Exhaled CO2 on 7 of 7 breaths: press Confirm tube placement' : `Tube placed: exhaled CO2 on ${co2n} of 7 breaths`, 'amber'] : A.maskVentilation ? ['Bag-mask ventilation', 'amber'] : ['No airway device', isGA && S.phase !== 'premed' && S.phase !== 'emergence' && sim.stim.extubatedAt === null ? 'red' : 'green'];
     setText(els.status, st[0]); els.status.className = `il-badge il-badge--${st[1]}`;
     const al = [...(vt ? vt.alarms : [])];
     if (A.secured && A.ventilated && !(V.etco2 > 0)) al.push({ priority: 'high', message: 'No CO2 waveform with the tube in place: check the tube, the circuit and the patient' });

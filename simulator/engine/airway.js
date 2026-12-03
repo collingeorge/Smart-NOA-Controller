@@ -23,8 +23,11 @@ export function baselineViewGrade(patient) {
 }
 
 export class AirwayCore {
-  constructor({ patient = null, seed = 1, rules = AIRWAY_RULES, model = AIRWAY_MODEL } = {}) {
+  constructor({ patient = null, seed = 1, rules = AIRWAY_RULES, model = AIRWAY_MODEL, anaesthetised = true } = {}) {
     this.rules = rules; this.model = model; this.patient = patient;
+    // Airway interventions (laryngoscopy, supraglottic airway, facemask ventilation, CICO, front-of-neck airway) are for an
+    // anaesthetised patient. A session that starts awake passes anaesthetised: false and calls setAnaesthetised() at induction.
+    this.anaesthetised = !!anaesthetised;
     this.rng = createRng(seed);
     this.order = [...rules.PLAN_ORDER.value];
     this.plan = this.order[0];
@@ -43,6 +46,8 @@ export class AirwayCore {
 
   _log(code, message, extra = {}) { const e = { tSec: this.clockSec, code, plan: this.plan, message, ...extra }; this.events.push(e); return e; }
   _no(reason, extra = {}) { this._log('refused', reason); return { ok: false, blocked: true, reason, ...extra }; }
+  _awake() { return this.anaesthetised ? null : this._no('The patient is awake and breathing: preoxygenate and induce before any airway intervention'); }
+  setAnaesthetised() { if (!this.anaesthetised) { this.anaesthetised = true; this._log('anaesthetised', 'Patient anaesthetised: airway interventions available'); } return { ok: true }; }
   _limit(key) { const r = this.rules[key]; return r && r.provenance !== 'pending_source' && Number.isFinite(r.value) ? r.value : null; }
 
   /** True when a definitive airway (tube in the trachea or a front-of-neck airway) is confirmed by capnography. */
@@ -66,6 +71,7 @@ export class AirwayCore {
 
   /** One laryngoscopy attempt (Plan A). technique: { laryngoscope: 'direct'|'video', bougie: bool, optimised: bool }. */
   attemptIntubation(technique = {}) {
+    const aw = this._awake(); if (aw) return aw;
     if (this.plan !== 'A') return this._no(`${PLAN_LABELS[this.plan]} is in progress: tracheal intubation attempts belong to Plan A`);
     if (this.device) return this._no('A device is already in place: remove it before another attempt');
     const lim = this._limit('MAX_INTUBATION_ATTEMPTS');
@@ -97,6 +103,7 @@ export class AirwayCore {
 
   /** Plan B: supraglottic airway device. */
   insertSGA() {
+    const aw = this._awake(); if (aw) return aw;
     if (this.plan !== 'B') return this._no('A supraglottic airway is Plan B: declare failed intubation first');
     if (this.device) return this._no('A device is already in place: remove it first');
     const lim = this._limit('MAX_SGA_ATTEMPTS');
@@ -111,6 +118,7 @@ export class AirwayCore {
 
   /** Facemask ventilation (oxygenation); Plan C when the algorithm has reached it. */
   startFacemask({ twoPerson = false } = {}) {
+    const aw = this._awake(); if (aw) return aw;
     if (this.device) return this._no('Remove the device in place before facemask ventilation');
     if (this.plan === 'C') this.attempts.C++;
     const p = twoPerson ? this.model.FACEMASK_SUCCESS_TWO_PERSON : this.model.FACEMASK_SUCCESS_ONE_PERSON;
@@ -131,6 +139,7 @@ export class AirwayCore {
 
   /** Explicit, logged declaration that the current plan has failed; moves to the next plan (A1: progress on failure). */
   declareFailure(reason = '') {
+    const aw = this._awake(); if (aw) return aw;
     if (this.secured) return this._no('The airway is secured: nothing to declare');
     const i = this.order.indexOf(this.plan);
     if (this.plan === 'C') return this._no('After Plan C, declare "can\'t intubate, can\'t oxygenate" to move to Plan D');
@@ -143,6 +152,7 @@ export class AirwayCore {
 
   /** "Can't intubate, can't oxygenate": explicit declaration; unlocks Plan D (emergency front-of-neck airway). */
   declareCICO() {
+    const aw = this._awake(); if (aw) return aw;
     if (this.secured) return this._no('The airway is secured: nothing to declare');
     if (this.cicoDeclared) return { ok: true, already: true };
     this.cicoDeclared = true; this.failed[this.plan] = true;
@@ -153,6 +163,7 @@ export class AirwayCore {
 
   /** Plan D: emergency front-of-neck airway (only after the CICO declaration). */
   frontOfNeckAccess() {
+    const aw = this._awake(); if (aw) return aw;
     if (!this.cicoDeclared) return this._no('Emergency front-of-neck airway needs a "can\'t intubate, can\'t oxygenate" declaration first');
     if (this.device && this.device.kind === 'FONA') return this._no('A front-of-neck airway is already in place');
     if (this.device) this.removeDevice('replaced by front-of-neck airway');

@@ -978,14 +978,14 @@ class Simulation {
    * (data/airway.js VENT_LIMITS: simulator limits, not clinical recommendations). Settings take effect while the
    * tracheal tube is in place and ventilation is on. Returns { ok, message }.
    */
-  setVentilator(s = {}) {
+  setVentilator(s = {}, { confirm = false } = {}) {
     if (this.plan.mode === 'MAC') return { ok: false, message: 'Ventilator settings apply to the general anaesthesia pathway only.' };
-    const r = this.vent.setSettings({ ...s, fio2: this.state.airway.fio2 });
-    if (!r.ok) return { ok: false, message: r.reason };
+    const r = this.vent.setSettings({ ...s, fio2: this.state.airway.fio2 }, { confirm });
+    if (!r.ok) return { ok: false, message: r.reason, needsConfirmation: !!r.needsConfirmation };
     const S = r.settings;
-    const msg = `Ventilator settings entered: ${S.mode === 'VC' ? `volume control ${S.vtMlPerKgPbw} mL/kg PBW (${r.setVtMl} mL)` : `pressure control ${S.pInsp} cmH2O above PEEP`}, rate ${S.rr}/min, PEEP ${S.peep} cmH2O, I:E 1:${(1 / S.ieRatio).toFixed(1)}, high-pressure alarm ${S.pAlarmHigh} cmH2O`;
+    const msg = `Ventilator settings entered: ${S.mode === 'VC' ? `volume control ${S.vtMlPerKgPbw} mL/kg PBW (${r.setVtMl} mL)` : `pressure control ${S.pInsp} cmH2O above PEEP`}, rate ${S.rr}/min, PEEP ${S.peep} cmH2O, I:E 1:${(1 / S.ieRatio).toFixed(1)}, high-pressure alarm ${S.pAlarmHigh} cmH2O${r.confirmedOutside ? ` — predicted ${r.confirmedOutside === 'low' ? 'hypoventilation' : 'hyperventilation'} confirmed by the clinician` : ''}${r.warnings.length ? ` — ${r.warnings.join(' ')}` : ''}`;
     this._log('action', msg);
-    return { ok: true, message: msg, settings: S, setVtMl: r.setVtMl };
+    return { ok: true, message: msg, settings: S, setVtMl: r.setVtMl, warnings: r.warnings };
   }
 
   /** Return to the simulator's built-in controlled ventilation (clears the entered ventilator settings). */

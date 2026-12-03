@@ -94,7 +94,9 @@ function refresh() {
   setText(els.plan, `${PLAN_LABELS[c.plan]}${c.cicoDeclared ? ' · CICO declared' : ''}`);
   setText(els.status, c.secured ? 'Airway secured (capnography confirmed)' : c.confirmed ? 'Ventilation confirmed: not a definitive airway' : 'Airway not secured');
   els.status.className = `il-badge ${c.secured ? 'il-badge--green' : 'il-badge--red'}`;
-  const alarms = [...(b ? b.alarms : []), ...(c.noTraceRaised && !c.confirmed ? [{ code: 'no_co2', priority: 'high', message: 'No CO2 waveform: assume the device is not in the airway' }] : [])];
+  const fixation = !c.secured && c.attempts.A > 0 && c.events.some((e) => e.code === 'unchanged_technique' && e.attempt === c.attempts.A);
+  const alarms = [...(b ? b.alarms : []), ...(c.noTraceRaised && !c.confirmed ? [{ code: 'no_co2', priority: 'high', message: 'No CO2 waveform: assume the device is not in the airway' }] : []),
+    ...(fixation ? [{ code: 'fixation', priority: 'medium', message: `Attempt ${c.attempts.A} repeated the previous technique unchanged: change the device, adjunct or position, or declare failed intubation and move to Plan B` }] : [])];
   fill(els.alarms, alarms.length ? h('ul', { class: 'list list--tight' }, alarms.map((a) => h('li', { class: a.priority === 'high' ? 'error-text' : 'warn-text' }, a.message))) : h('p', { class: 'hint' }, 'No active alarms.'));
   fill(els.seq, h('ol', { class: 'list' }, sequence().map((x) => h('li', { class: x.done ? 'seq-done' : '' }, `${x.done ? '✓ ' : ''}${x.text}`))));
   fill(els.log, c.events.length ? h('ol', { class: 'list list--tight' }, c.events.slice(-14).map((e) => h('li', {}, `${fmtClock(e.tSec)} · ${e.message}`))) : h('p', { class: 'hint' }, 'Nothing yet.'));
@@ -131,16 +133,24 @@ function ventForm() {
   const mode = h('select', { id: 'aw-mode', class: 'input' }, h('option', { value: 'VC' }, 'Volume control'), h('option', { value: 'PC' }, 'Pressure control'));
   const out = h('p', { class: 'hint', id: 'aw-vent-out', role: 'status' }, `Predicted body weight ${s.vent.pbw.toFixed(1)} kg. Ranges shown are simulator limits, not recommendations; lung-protective defaults are pending source verification, so nothing is pre-filled as "recommended".`);
   const apply = h('button', { type: 'button', class: 'btn', id: 'aw-vent-set' }, 'Apply settings');
-  apply.addEventListener('click', () => {
-    const g = (id) => Number(document.getElementById(id).value);
-    const r = s.vent.setSettings({ mode: mode.value, vtMlPerKgPbw: g('aw-vt'), pInsp: g('aw-pinsp'), rr: g('aw-rr'), peep: g('aw-peep'), fio2: g('aw-fio2'), ieRatio: g('aw-ie'), pAlarmHigh: g('aw-palarm') });
-    if (!r.ok) { setText(out, r.reason); announce(r.reason, true); } else { s.fio2 = r.settings.fio2; setText(out, `Settings applied${r.setVtMl ? `: set tidal volume ${r.setVtMl} mL` : ''}. Start the ventilator to deliver them.`); announce('Ventilator settings applied.'); }
+  const confirmBtn = h('button', { type: 'button', class: 'btn btn--warn', id: 'aw-vent-confirm', hidden: true }, 'Confirm and apply these settings');
+  const submit = (confirm) => {
+    const g = (id) => { const x = document.getElementById(id).value; return x === '' ? NaN : Number(x); };
+    const r = s.vent.setSettings({ mode: mode.value, vtMlPerKgPbw: g('aw-vt'), pInsp: g('aw-pinsp'), rr: g('aw-rr'), peep: g('aw-peep'), fio2: g('aw-fio2'), ieRatio: g('aw-ie'), pAlarmHigh: g('aw-palarm') }, { confirm });
+    confirmBtn.hidden = !r.needsConfirmation;
+    if (!r.ok) { setText(out, r.reason); announce(r.reason, true); } else {
+      s.fio2 = r.settings.fio2;
+      s.core._log('vent_settings', `Ventilator settings applied${r.confirmedOutside ? ` (predicted ${r.confirmedOutside === 'low' ? 'hypoventilation' : 'hyperventilation'} confirmed by the clinician)` : ''}`);
+      setText(out, `Settings applied${r.setVtMl ? `: set tidal volume ${r.setVtMl} mL` : ''}.${r.warnings.length ? ` ${r.warnings.join(' ')}` : ''} Start the ventilator to deliver them.`); announce('Ventilator settings applied.');
+    }
     refresh();
-  });
+  };
+  apply.addEventListener('click', () => submit(false));
+  confirmBtn.addEventListener('click', () => submit(true));
   return h('div', {}, h('div', { class: 'field field--sm' }, h('label', { class: 'label', for: 'aw-mode' }, 'Mode'), mode),
     h('div', { class: 'grid grid--3' }, num('aw-vt', 'Tidal volume, VC', '', L.vtMlPerKgPbw, '0.5'), num('aw-pinsp', 'Inspiratory pressure, PC', '', L.pInsp, '1'), num('aw-rr', 'Rate', '', L.rr, '1'),
       num('aw-peep', 'PEEP', '', L.peep, '1'), num('aw-fio2', 'FiO2', '', L.fio2, '0.05'), num('aw-ie', 'I:E as I/E', '', L.ieRatio, '0.05'), num('aw-palarm', 'High-pressure alarm', '', L.pAlarmHigh, '1')),
-    h('div', { class: 'actions' }, apply, els.ventStart, els.ventStop), out);
+    h('div', { class: 'actions' }, apply, confirmBtn, els.ventStart, els.ventStop), out);
 }
 
 /** Render the airway module into `main`. */

@@ -266,6 +266,14 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.match(await page.textContent('#awv-paw'), /^\d+\/\d+$/);
       av = await page.evaluate(() => window.__smartNoa.airwayView()); assert.ok(av.maxPaw > 5, 'airway-pressure trace drawn');
       assert.ok((await page.textContent('#awv-seq')).includes('✓ Ventilate'));
+      // Settings predicting marked hypoventilation need a second, explicit click (logged), then return to the normal settings.
+      await page.fill('#awv-vt', '3'); await page.fill('#awv-rr-set', '6'); await page.click('#awv-vent-set');
+      assert.ok(await page.isVisible('#awv-vent-confirm'), 'confirmation button shown'); assert.match(await page.textContent('#awv-vent-out'), /Confirm explicitly/);
+      await page.click('#awv-vent-confirm'); assert.match(await page.textContent('#awv-vent-out'), /hypoventilation confirmed by the clinician/);
+      assert.ok(!(await page.isVisible('#awv-vent-confirm')));
+      await page.fill('#awv-vt', '7'); await page.fill('#awv-rr-set', '14'); await page.click('#awv-vent-set'); await adv(page, 10);
+      { const src = await page.context().newPage(); await src.goto(new URL('sources.html', page.url()).href); await src.waitForSelector('#src-A1');
+        assert.match(await src.textContent('#airway-source-register'), /Difficult Airway Society 2025[\s\S]*Abstract read/); assert.equal(await src.locator('#airway-source-register article.source').count(), 8); await src.close(); }
       await page.click('#mon-view-anesthesia'); assert.ok(!(await page.isVisible('#awv')), 'Anesthesia view hides the airway monitor');
       await page.click('#mon-view-airway'); assert.ok(await page.isVisible('#awv')); assert.ok(!(await page.isVisible('#mon-charts')), 'Airway view hides the anaesthesia charts'); await shot(page, '4-run-airway-view.png');
       assert.ok(await page.isVisible('#ph-endsurgery') || await page.isVisible('#aw-fio2'), 'case controls stay available in Airway view');
