@@ -64,6 +64,27 @@ async function advanceUntil(page, pred, { maxSec = 3600, chunk = 5, label = 'con
     s = await adv(page, chunk);
   }
 }
+/** Visible text inside `root` below WCAG 2.2 AA contrast (4.5:1, or 3:1 for large text), measured against the nearest
+ *  opaque background. Disabled and aria-disabled controls are exempt (WCAG 1.4.3). Form fields are not checked. */
+async function lowContrast(page, root) {
+  return page.evaluate((sel) => {
+    const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+    const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+    const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] > 0.5) return c.slice(0, 3); } return [255, 255, 255]; };
+    const out = [];
+    for (const el of document.querySelector(sel).querySelectorAll('*')) {
+      if (['SCRIPT', 'STYLE', 'OPTION', 'SELECT', 'INPUT', 'TEXTAREA', 'CANVAS'].includes(el.tagName)) continue;
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+      if (!r.width || !r.height || cs.visibility === 'hidden' || el.closest('[hidden], [disabled], [aria-disabled="true"]')) continue;
+      const a = lum(rgb(cs.color)); const b = lum(bgOf(el)); const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      const px = parseFloat(cs.fontSize); const large = px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700);
+      if (ratio < (large ? 3 : 4.5)) out.push(`${ratio.toFixed(2)}:1 ${el.tagName}${el.id ? '#' + el.id : ''} "${el.textContent.trim().slice(0, 40)}"`);
+    }
+    return out;
+  }, root);
+}
+
 async function noHScroll(page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 }
@@ -280,6 +301,7 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.click('#awv-vm-start'); assert.match(await page.textContent('#awv-vm-status'), /^Guided:/);
       { let pend = false; for (let i = 0; i < 12 && !pend; i++) { await adv(page, 10); pend = await page.isVisible('#awv-vm-approve'); } assert.ok(pend, 'a proposal is shown'); }
       assert.match(await page.textContent('#awv-vm-pending'), /Proposal 1: rate 14 → 12 — EtCO2 \d+ below your target 40–45/);
+      assert.deepEqual(await lowContrast(page, '#awv'), [], 'airway view with a pending proposal: text contrast');
       assert.equal((await lite(page)).airway.vent.rr, 14, 'not applied before approval');
       await page.click('#awv-vm-approve'); await adv(page, 1); assert.equal((await lite(page)).airway.vent.rr, 12); assert.ok((await simLog(page)).some((l) => /Clinician approved: rate 14 → 12/.test(l.message)));
       await page.selectOption('#awv-vm-mode', 'auto'); await page.selectOption('#awv-vm-policy', 'hold'); await page.fill('#awv-vm-rr-lo', '8');
@@ -1248,6 +1270,9 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.click('#aw-remove'); await page.click('#aw-fail'); assert.equal((await awAdv(1)).plan, 'B');
       assert.ok(await page.isDisabled('#aw-fona'), 'front-of-neck access locked before the CICO declaration');
       await page.click('#aw-cico'); assert.equal((await awAdv(1)).plan, 'D'); assert.ok(await page.isEnabled('#aw-fona'));
+      await page.selectOption('#aw-vm-mode', 'guided');
+      assert.deepEqual(await lowContrast(page, '#main'), [], 'standalone airway module: text contrast');
+      await page.selectOption('#aw-vm-mode', 'manual');
       await page.setViewportSize({ width: 390, height: 844 }); assert.ok(await noHScroll(page), 'airway screen at 390 px'); await shot(page, 'phone-airway.png', false);
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.click('#mod-periop'); await page.waitForSelector('#stepper-1');

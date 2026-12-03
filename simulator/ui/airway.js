@@ -168,7 +168,7 @@ export function renderAirway(main) {
     time: h('p', { class: 'hint hint--hmi', id: 'aw-time', role: 'status', 'aria-live': 'off' }),
     spo2: h('span', { class: 'tile__value', id: 'aw-spo2' }), hr: h('span', { class: 'tile__value', id: 'aw-hr' }), etco2: h('span', { class: 'tile__value', id: 'aw-etco2' }),
     paw: h('span', { class: 'tile__value', id: 'aw-paw' }), vte: h('span', { class: 'tile__value', id: 'aw-vte' }),
-    plan: h('strong', { id: 'aw-plan' }), status: h('span', { id: 'aw-status', class: 'il-badge' }), attempts: h('p', { class: 'hint hint--hmi', id: 'aw-attempts' }),
+    plan: h('strong', { id: 'aw-plan' }), status: h('span', { id: 'aw-status', class: 'il-badge' }), attempts: h('p', { class: 'hint', id: 'aw-attempts' }),
     alarms: h('div', { id: 'aw-alarms', role: 'alert' }), seq: h('div', { id: 'aw-seq' }), log: h('div', { id: 'aw-log' }), debrief: h('p', { id: 'aw-debrief' }),
     cCo2: h('canvas', { class: 'aw-trace', id: 'aw-capno', role: 'img', 'aria-label': 'Capnogram: CO2 against time' }),
     cPleth: h('canvas', { class: 'aw-trace', id: 'aw-pleth', role: 'img', 'aria-label': 'Pulse oximetry plethysmograph' }),
