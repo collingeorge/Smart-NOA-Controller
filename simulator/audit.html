@@ -13,7 +13,7 @@
   </div></header>
   <main id="main" class="container">
     <h1>Testing and audit</h1>
-    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 3 December 2026 (live release <code>6d14cf5c</code>, build 06m).</p>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 3 December 2026 (build 06n, from Smart-NOA-Controller <code>334f334</code>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
     <nav class="actions" aria-label="On this page">
       <a class="btn" href="#current-results">Current results</a>
@@ -43,7 +43,7 @@
         <tbody>
           <tr><td>Regression (simulator engine and data)</td><td>426 tests in 35 suites</td><td>426 passed, 0 failed</td></tr>
           <tr><td>Browser end-to-end</td><td>39 tests in a real browser (Playwright, Chromium), including text-contrast checks on both airway screens</td><td>39 passed. The GitHub workflow failed on 3 December and passes again with the fix (<a href="#audit-2026-12-03">finding 1</a>)</td></tr>
-          <tr><td>Safety stress (seeded random and hostile inputs)</td><td><code>safety-fuzz-2026-12</code>, also run at ten times its size (<code>FUZZ_SCALE=10</code>)</td><td>Pass: 12,000 drug commands, 30,000 ventilator settings, 4,000 mode limits, 40 automatic runs of 40 min, 18,000 airway actions</td></tr>
+          <tr><td>Safety stress (seeded random and hostile inputs)</td><td><code>safety-fuzz-2026-12</code>, also run at ten and twenty-five times its size (<code>FUZZ_SCALE=10</code>, <code>25</code>)</td><td>Pass at 25×: 30,000 drug commands, 75,000 ventilator settings, 10,000 mode limits, 100 automatic runs of 40 min, 45,000 airway actions</td></tr>
           <tr><td>Module syntax</td><td>Every browser module parsed (<code>node --check</code>)</td><td>Pass</td></tr>
           <tr><td>Documentation consistency</td><td>Model card and safety diagrams regenerated and compared with the code</td><td>Match</td></tr>
           <tr><td>Static analysis, JavaScript</td><td>ESLint, including rules that forbid <code>eval</code>, <code>new Function</code> and <code>javascript:</code> URLs</td><td>0 problems</td></tr>
@@ -129,6 +129,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
         <tbody>
+          <tr><td>3 Dec 2026 (Audit 3)</td><td><a href="AUDIT-2026-12-03.md#audit-3--build-06n-334f334">Audit record</a></td><td>Repeat audit of build 06n: all suites pass, including the safety stress run at twenty-five times its size; GitHub workflow green. No findings.</td></tr>
           <tr><td>3 Dec 2026 (Audit 2)</td><td><a href="AUDIT-2026-12-03.md">Audit record</a></td><td>Repeat audit of build 06m: all suites pass; safety stress run at ten times its size; whole-site contrast scan. Found two problems in the public GitHub test workflow, both fixed in PR #44: a browser test failing on every push since 3 December, and a Python security scan that skipped every file. Details below.</td></tr>
           <tr><td>3 Dec 2026 (06l check)</td><td><a href="AUDIT-2026-12-03.md">Audit record</a></td><td>Unreadable text on the airway screens, including an invisible guided-ventilation proposal; fixed in build 06m with a contrast regression test</td></tr>
           <tr><td>3 Dec 2026 (Audit 1)</td><td><a href="AUDIT-2026-12-03.md">Audit record</a></td><td>Safety, regression and code-security audit of build 06k: CICO declared before any rescue attempt is now flagged; a development-tool advisory fixed; seeded safety stress tests added</td></tr>
@@ -156,8 +157,8 @@
     </section>
 
     <section class="card" id="audit-2026-12-03">
-      <h2>3 December 2026 — three passes in one day</h2>
-      <p>Live release at the end: Cloudflare version <code>6d14cf5c</code> (build 06m), built from Smart-NOA-Controller <code>7a259ce</code>. The <a href="AUDIT-2026-12-03.md">full audit record</a> has every table, the exact commands and the sources.</p>
+      <h2>3 December 2026 — four passes in one day</h2>
+      <p>Live release at the end: build 06n, built from Smart-NOA-Controller <code>334f334</code> (Audits 1 and 2 ran on builds 06k and 06m). The <a href="AUDIT-2026-12-03.md">full audit record</a> has every table, the exact commands and the sources.</p>
       <h3>Audit 1 — build 06k</h3>
       <ul>
         <li><strong>Regression:</strong> 426 engine tests, 39 browser tests, lint, 1,812 stress runs and 81 Python tests: all pass. Live site: 22 of 22 console checks; 841 of 851 files byte-identical (the other 10 are blocked by the firewall or not served).</li>
@@ -182,6 +183,13 @@
         <li><strong>Safety stress at ten times its size</strong> (<code>FUZZ_SCALE=10</code>): 12,000 hostile drug commands, 30,000 ventilator settings, 4,000 mode limits, 40 automatic runs of 40 simulated minutes, 18,000 airway actions. No safety rule broken.</li>
         <li><strong>Contrast, whole site:</strong> all 395 pages; the only item is an exempt decorative arrow on the home page.</li>
         <li><strong>Security:</strong> 0 dependency vulnerabilities; no unsafe HTML or <code>eval</code> in the simulator; headers unchanged.</li>
+      </ul>
+      <h3>Audit 3 — build 06n</h3>
+      <ul>
+        <li><strong>Regression:</strong> 426 engine tests, 39 browser tests (with the contrast checks), lint, 1,812 stress runs and 81 Python tests: all pass. ruff and bandit clean, 0 files skipped. The GitHub workflow passes on the audited commit (<a href="https://github.com/collingeorge/Smart-NOA-Controller/actions/runs/47139214355">run 47139214355</a>).</li>
+        <li><strong>Safety stress at twenty-five times its size</strong> (<code>FUZZ_SCALE=25</code>): 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 mode limits, 100 automatic runs of 40 simulated minutes, 45,000 airway actions. No safety rule broken. The 10× run also passed again.</li>
+        <li><strong>Security:</strong> 0 dependency vulnerabilities. No simulator code changed since Audit 2.</li>
+        <li><strong>Findings:</strong> none. Not repeated: site build, link crawl, contrast scan and live byte comparison (content unchanged since the 06n live check).</li>
       </ul>
       <h3>What failed and what was fixed</h3>
       <ul>

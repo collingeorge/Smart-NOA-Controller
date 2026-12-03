@@ -2,12 +2,12 @@
 
 > Fictional-patient educational simulator. Not a medical device and not validated for clinical use. This page lists every automated and manual test that covers the simulator and its website, what each one checks, the latest results, the audit history and what remains untested. The web version is the simulator's **Testing & audit** page (`/simulator/audit`).
 
-Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare version `6d14cf5c` (build 06m). The latest audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
+Last updated: 3 December 2026. Live release: collinbgeorge.com build 06n (Smart-NOA-Controller `334f334`). The latest audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
 
 ## How to verify these results yourself
 
 - **Automated runs:** every push to `main` (not pull requests) runs the workflow [`.github/workflows/simulator-tests.yml`](../.github/workflows/simulator-tests.yml). Results, with full logs, are public on the repository's [Actions tab](https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml).
-- **Run locally:** `cd simulator && node --test tests/*.test.mjs` (Node 18 or later, no dependencies); `FUZZ_SCALE=10 node --test tests/safety-fuzz-2026-12.test.mjs` for the extended safety stress run; `node tools/emergency-stress-report.mjs` for the stress matrix; `python3 -m unittest discover -p "test_*.py"` in the repository root for the Python controller.
+- **Run locally:** `cd simulator && node --test tests/*.test.mjs` (Node 18 or later, no dependencies); `FUZZ_SCALE=10` (or `25`) `node --test tests/safety-fuzz-2026-12.test.mjs` for the extended safety stress run; `node tools/emergency-stress-report.mjs` for the stress matrix; `python3 -m unittest discover -p "test_*.py"` in the repository root for the Python controller.
 - **Website build checks:** the site is built by the [CM-2026 workflow](https://github.com/collingeorge/CM-2026/actions/workflows/full-html-site.yml), which verifies every pinned source file before publishing (see below).
 
 ## Current results
@@ -17,7 +17,7 @@ Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare versio
 | Regression (web simulator) | `node --test tests/*.test.mjs`: 426 tests in 35 suites | 426 passed, 0 failed (3 Dec 2026; CI run `47051064626`) |
 | Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 39 tests, including WCAG 2.2 AA text-contrast checks on both airway screens | 39 passed. In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
 | Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
-| Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` | Pass: at ten times its size, 12,000 hostile drug commands, 30,000 ventilator settings, 4,000 ventilation-mode limits, 40 automatic runs of 40 min with random emergencies, 18,000 airway actions |
+| Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` and `25` | Pass: at twenty-five times its size, 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 ventilation-mode limits, 100 automatic runs of 40 min with random emergencies, 45,000 airway actions |
 | Dependencies | `npm audit` (runtime and development) | 0 vulnerabilities |
 | Text contrast, whole site | All 395 built pages against WCAG 2.2 SC 1.4.3, Level AA | Pass, apart from one exempt decorative arrow |
 | Documentation consistency | `tools/model-card-tables.mjs --check`, `tools/safety-diagrams.mjs --check` | Model card and safety diagrams match the code |
@@ -80,7 +80,7 @@ Safety behaviour is tested at three levels.
 - **Combinatorial and stress testing:**
   - the [07e audit](AUDIT-07E.md): all 1,081 pairs of 47 patient flags across 42 regimens (45,402 checks), and 28,896 ordered action pairs;
   - the [stress matrix](EMERGENCY_STRESS.md): 1,812 emergency runs across patients, rescue policies and fault or hold combinations, including deliberately abusive dosing.
-  - the seeded safety stress test (`safety-fuzz-2026-12`), run at ten times its size on 3 Dec 2026: hostile drug, ventilator and ventilation-mode inputs, long automatic-ventilation runs with random emergencies, and random airway action sequences ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md)).
+  - the seeded safety stress test (`safety-fuzz-2026-12`), run at ten and twenty-five times its size on 3 Dec 2026: hostile drug, ventilator and ventilation-mode inputs, long automatic-ventilation runs with random emergencies, and random airway action sequences ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md)).
 - **Airway and ventilation:** plans cannot be skipped or reversed; front-of-neck access only after a CICO declaration, which is never blocked but is flagged without a rescue attempt; a tube is secured only with sustained exhaled CO2; ventilator settings predicting marked hypo- or hyperventilation need a logged confirmation; guided and automatic ventilation stay inside the clinician's bounds and never extubate.
 - **Parity with the Python controller:** the same interlock decisions in both implementations (`parity.test.mjs` and the 81 Python tests).
 
@@ -121,7 +121,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 
 | Date | Record | Summary |
 |---|---|---|
-| 3 Dec 2026 | [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md) | Three passes. Audit 1 (build 06k): CICO before any rescue attempt now flagged; development-tool advisory fixed; seeded safety stress tests added. 06l deploy check: unreadable airway text, including an invisible guided-ventilation proposal, fixed in 06m with a contrast test. Audit 2 (build 06m): safety stress at ten times its size and a whole-site contrast scan, both clean; two CI problems fixed (a browser test failing on every push; a Python security scan that skipped every file) |
+| 3 Dec 2026 | [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md) | Four passes. Audit 1 (build 06k): CICO before any rescue attempt now flagged; development-tool advisory fixed; seeded safety stress tests added. 06l deploy check: unreadable airway text, including an invisible guided-ventilation proposal, fixed in 06m with a contrast test. Audit 2 (build 06m): safety stress at ten times its size and a whole-site contrast scan, both clean; two CI problems fixed (a browser test failing on every push; a Python security scan that skipped every file). Audit 3 (build 06n): all suites pass, safety stress at twenty-five times its size, no findings |
 | 29–30 Nov 2026 | [AUDIT-2026-11-29.md](AUDIT-2026-11-29.md) | Regression, safety and penetration-style testing of the live release. 7 findings fixed, including no limit on repeated doses for 11 drugs. CI added for browser, Python and static-analysis checks |
 | 27 Nov 2026 | [AUDIT_2026-11.md](AUDIT_2026-11.md) (Review of 06b) | Repeated IV lidocaine loading accepted; overlap message double-counted; both fixed |
 | 26 Nov 2026 | AUDIT_2026-11.md (External audit fixes) | Three findings fixed |
