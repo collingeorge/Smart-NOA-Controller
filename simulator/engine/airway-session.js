@@ -25,7 +25,7 @@ export class AirwaySession {
   constructor({ patient, seed = 1, fio2 = 1 } = {}) {
     if (!patient) throw new Error('AirwaySession needs a derived patient (engine/patient.js derivePatient)');
     this.patient = patient;
-    this.core = new AirwayCore({ patient, seed });
+    this.core = new AirwayCore({ patient, seed, anaesthetised: false });
     this.vent = new Ventilator({ patient });
     this.mods = patientModifiers(patient);
     this.phys = new Physiology(patient, this.mods, createRng(seed + 7919));
@@ -45,7 +45,7 @@ export class AirwaySession {
   /** Induction (illustrative): from here the patient is apnoeic and paralysed. Oxygen stays at the preoxygenation FiO2. */
   induce() {
     if (!this.awake) return { ok: false, reason: 'Already induced' };
-    this.awake = false; this.effects = inducedApnoeicEffects(this.mods); this.inducedAtSec = this.tSec;
+    this.awake = false; this.effects = inducedApnoeicEffects(this.mods); this.inducedAtSec = this.tSec; this.core.setAnaesthetised();
     this.core._log('induced', `Induction: apnoeic from now (preoxygenated ${this.preoxygenating ? 'yes' : 'no'}, FiO2 ${this.fio2})`); return { ok: true };
   }
 

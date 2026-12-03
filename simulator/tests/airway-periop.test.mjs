@@ -47,7 +47,7 @@ test('ventilator settings are validated; FiO2 stays the case FiO2; MAC pathway r
 });
 
 test('hypoventilation from the entered settings raises EtCO2 compared with adequate settings', () => {
-  const run = (settings) => { const s = intubated(); runFor(s, 120); assert.ok(s.setVentilator(settings).ok); runFor(s, 600); return s.state.vitals.etco2; };
+  const run = (settings) => { const s = intubated(); runFor(s, 120); assert.ok(s.setVentilator(settings, { confirm: true }).ok); runFor(s, 600); return s.state.vitals.etco2; };
   const ok = run(VC); const low = run({ ...VC, vtMlPerKgPbw: 4, rr: 6 });
   assert.ok(low > ok + 8, `low ${low} vs ok ${ok}`);
 });

@@ -66,6 +66,9 @@ Shown step by step, with the learner choosing and the simulator checking:
 - **Call for help** and plan announcements are timestamped team actions.
 - **No fixation:** repeated attempts with the same unchanged technique are flagged.
 
+### 5.1 Safety audit (3 Dec 2026)
+An adversarial probe found and fixed: airway interventions accepted on an awake patient (now refused until induction); a CICO declaration accepted before induction (refused); a high-pressure alarm at or below PEEP (+ inspiratory pressure) accepted (refused: it would alarm on every breath); extreme ventilator settings applied without confirmation (settings predicting marked hypo- or hyperventilation in the model, outside 50–180 % of its illustrative reference, now need an explicit logged confirmation: simulator convention). The repeated-unchanged-technique flag now shows as a warning on the screen. The airway sources are listed on the public Sources page with their reading status. `tests/airway-safety.test.mjs` runs in every `npm test`.
+
 ## 6. Source register (verification status as of 2 Dec 2026)
 
 Every citation below was confirmed on PubMed (title, journal, volume, pages, DOI). "Full text read" means its wording was read directly; only read text may set an engine number.

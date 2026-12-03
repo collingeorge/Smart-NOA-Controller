@@ -7,7 +7,7 @@
 // Setting limits are SIMULATOR plausibility limits (data/airway.js VENT_LIMITS), not clinical recommendations;
 // lung-protective defaults are pending source V1 and are therefore not pre-filled.
 
-import { VENT_LIMITS, AIRWAY_MODEL } from '../data/airway.js';
+import { VENT_LIMITS, AIRWAY_MODEL, VENT_CONFIRM } from '../data/airway.js';
 import { devineIbw } from './patient.js';
 
 /** Predicted body weight (kg) from sex and height: the simulator's ideal-body-weight formula (Devine 1974). */
@@ -32,7 +32,7 @@ export class Ventilator {
    * Validate and store settings. Every value must be a finite number inside the simulator plausibility limits.
    * s = { mode: 'VC'|'PC', vtMlPerKgPbw (VC), pInsp (PC), rr, peep, fio2, ieRatio, pAlarmHigh }
    */
-  setSettings(s = {}) {
+  setSettings(s = {}, { confirm = false } = {}) {
     const mode = s.mode === 'PC' ? 'PC' : s.mode === 'VC' ? 'VC' : null;
     if (!mode) return { ok: false, reason: 'Choose a mode: volume control (VC) or pressure control (PC)' };
     const need = ['rr', 'peep', 'fio2', 'ieRatio', 'pAlarmHigh', mode === 'VC' ? 'vtMlPerKgPbw' : 'pInsp'];
@@ -41,8 +41,27 @@ export class Ventilator {
       if (!isNum(v)) return { ok: false, reason: `${k} must be a number` };
       if (v < L.min || v > L.max) return { ok: false, reason: `${k} ${v} is outside the simulator's accepted range ${L.min}–${L.max} ${L.unit} (a simulator limit, not a clinical recommendation)` };
     }
+    // Consistency: a high-pressure alarm at or below the pressure every breath must reach would alarm on every breath.
+    const floor = mode === 'PC' ? s.peep + s.pInsp : s.peep;
+    if (s.pAlarmHigh <= floor) return { ok: false, reason: `High-pressure alarm ${s.pAlarmHigh} cmH2O is at or below ${mode === 'PC' ? 'PEEP + inspiratory pressure' : 'PEEP'} (${floor} cmH2O): it would sound on every breath. Set the alarm above the expected peak pressure.` };
+    const pred = this.predict({ mode, ...s });
+    const warnings = [];
+    if (pred.peak >= s.pAlarmHigh) warnings.push(`At the current lung mechanics the predicted peak pressure (${pred.peak.toFixed(0)} cmH2O) reaches the alarm limit ${s.pAlarmHigh} cmH2O.`);
+    const outside = pred.ventFactor < VENT_CONFIRM.LOW_FRACTION ? 'low' : pred.ventFactor > VENT_CONFIRM.HIGH_FRACTION ? 'high' : null;
+    if (outside && !confirm) {
+      return { ok: false, needsConfirmation: true, predicted: pred, reason: `These settings give a predicted ventilation ${Math.round(pred.ventFactor * 100)}% of the simulator's reference (${outside === 'low' ? 'marked hypoventilation' : 'marked hyperventilation'} in this model). Confirm explicitly to apply them (simulator convention; the confirmation is logged).` };
+    }
     this.settings = Object.freeze(Object.fromEntries([['mode', mode], ...need.map((k) => [k, s[k]])]));
-    return { ok: true, settings: this.settings, setVtMl: mode === 'VC' ? Math.round(s.vtMlPerKgPbw * this.pbw) : null };
+    return { ok: true, settings: this.settings, setVtMl: mode === 'VC' ? Math.round(s.vtMlPerKgPbw * this.pbw) : null, predicted: pred, confirmedOutside: outside, warnings };
+  }
+
+  /** Predicted tidal volume, peak/plateau pressure and ventilation factor for settings `s` at the current mechanics (no side effects). */
+  predict(s) {
+    const T = 60 / s.rr; const ti = T * s.ieRatio / (1 + s.ieRatio); const C = this.compliance; const R = this.resistance; const tau = R * (C / 1000);
+    const vt = s.mode === 'VC' ? s.vtMlPerKgPbw * this.pbw : C * s.pInsp * (1 - Math.exp(-ti / tau));
+    const plateau = s.peep + vt / C; const peak = s.mode === 'VC' ? plateau + R * ((vt / 1000) / ti) : s.peep + s.pInsp;
+    const alv = Math.max(0, vt - VENT_MODEL.DEAD_SPACE_ML_PER_KG * this.pbw) * s.rr;
+    return { vtMl: vt, peak, plateau, ventFactor: alv / (VENT_MODEL.REFERENCE_ALV_VENT_ML_PER_KG_MIN * this.pbw) };
   }
 
   start() { if (!this.settings) return { ok: false, reason: 'Set the ventilator first' }; this.running = true; return { ok: true }; }

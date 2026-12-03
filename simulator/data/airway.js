@@ -10,14 +10,14 @@
 
 /** Sources for the airway module. Citations were confirmed on PubMed (2 Dec 2026). `read` = what was read verbatim. */
 export const AIRWAY_SOURCES = Object.freeze({
-  A1: { cite: 'Ahmad I, El-Boghdadly K, Iliff H, et al. Difficult Airway Society 2025 guidelines for management of unanticipated difficult tracheal intubation in adults. Br J Anaesth 2026;136:283-307.', doi: '10.1016/j.bja.2025.10.006', pmid: '41203471', read: 'abstract' },
-  A2: { cite: 'Apfelbaum JL, Hagberg CA, Connis RT, et al. 2022 American Society of Anesthesiologists Practice Guidelines for Management of the Difficult Airway. Anesthesiology 2022;136:31-81.', doi: '10.1097/ALN.0000000000004002', pmid: '34762729', read: 'none' },
-  A3: { cite: 'Higgs A, McGrath BA, Goddard C, et al. Guidelines for the management of tracheal intubation in critically ill adults. Br J Anaesth 2018;120:323-352.', doi: '10.1016/j.bja.2017.10.021', pmid: '29406182', read: 'none' },
-  A4: { cite: 'Difficult Airway Society Extubation Guidelines Group, Popat M, Mitchell V, et al. Difficult Airway Society Guidelines for the management of tracheal extubation. Anaesthesia 2012;67:318-340.', doi: '10.1111/j.1365-2044.2012.07075.x', pmid: '22321104', read: 'none' },
-  A5: { cite: "Mushambi MC, Kinsella SM, Popat M, et al. Obstetric Anaesthetists' Association and Difficult Airway Society guidelines for the management of difficult and failed tracheal intubation in obstetrics. Anaesthesia 2015;70:1286-1306.", doi: '10.1111/anae.13260', pmid: '26449292', read: 'none' },
-  A6: { cite: 'Acquisto NM, Mosier JM, Bittner EA, et al. Society of Critical Care Medicine Clinical Practice Guidelines for Rapid Sequence Intubation in the Critically Ill Adult Patient. Crit Care Med 2023;51:1411-1430.', doi: '10.1097/CCM.0000000000006000', pmid: '37707379', read: 'none' },
-  M1: { cite: 'Klein AA, Meek T, Allcock E, et al. Recommendations for standards of monitoring during anaesthesia and recovery 2021. Anaesthesia 2021;76:1212-1223.', doi: '10.1111/anae.15501', pmid: '34013531', read: 'none' },
-  V1: { cite: 'Young CC, Harris EM, Vacchiano C, et al. Lung-protective ventilation for the surgical patient: international expert panel-based consensus recommendations. Br J Anaesth 2019;123:898-913.', doi: '10.1016/j.bja.2019.08.017', pmid: '31587835', read: 'none' },
+  A1: { supports: 'Primary airway algorithm: Plan A tracheal intubation → B supraglottic airway → C facemask → D emergency front-of-neck airway; continuous oxygenation; waveform capnography confirmation; progression on failure (abstract read). Attempt limits pending the full text.', cite: 'Ahmad I, El-Boghdadly K, Iliff H, et al. Difficult Airway Society 2025 guidelines for management of unanticipated difficult tracheal intubation in adults. Br J Anaesth 2026;136:283-307.', doi: '10.1016/j.bja.2025.10.006', pmid: '41203471', read: 'abstract' },
+  A2: { supports: 'Companion guideline: airway assessment and planning (full text pending; sets no rule yet).', cite: 'Apfelbaum JL, Hagberg CA, Connis RT, et al. 2022 American Society of Anesthesiologists Practice Guidelines for Management of the Difficult Airway. Anesthesiology 2022;136:31-81.', doi: '10.1097/ALN.0000000000004002', pmid: '34762729', read: 'none' },
+  A3: { supports: 'Second release: tracheal intubation in critically ill adults (full text pending; sets no rule yet).', cite: 'Higgs A, McGrath BA, Goddard C, et al. Guidelines for the management of tracheal intubation in critically ill adults. Br J Anaesth 2018;120:323-352.', doi: '10.1016/j.bja.2017.10.021', pmid: '29406182', read: 'none' },
+  A4: { supports: 'Extubation planning (full text pending; sets no rule yet).', cite: 'Difficult Airway Society Extubation Guidelines Group, Popat M, Mitchell V, et al. Difficult Airway Society Guidelines for the management of tracheal extubation. Anaesthesia 2012;67:318-340.', doi: '10.1111/j.1365-2044.2012.07075.x', pmid: '22321104', read: 'none' },
+  A5: { supports: 'Second release: obstetric difficult and failed intubation (available in PubMed Central; to be read; sets no rule yet).', cite: "Mushambi MC, Kinsella SM, Popat M, et al. Obstetric Anaesthetists' Association and Difficult Airway Society guidelines for the management of difficult and failed tracheal intubation in obstetrics. Anaesthesia 2015;70:1286-1306.", doi: '10.1111/anae.13260', pmid: '26449292', read: 'none' },
+  A6: { supports: 'Rapid sequence induction in critically ill adults (full text pending; sets no rule yet).', cite: 'Acquisto NM, Mosier JM, Bittner EA, et al. Society of Critical Care Medicine Clinical Practice Guidelines for Rapid Sequence Intubation in the Critically Ill Adult Patient. Crit Care Med 2023;51:1411-1430.', doi: '10.1097/CCM.0000000000006000', pmid: '37707379', read: 'none' },
+  M1: { supports: 'Monitoring standards, including capnography (full text pending; sets no rule yet).', cite: 'Klein AA, Meek T, Allcock E, et al. Recommendations for standards of monitoring during anaesthesia and recovery 2021. Anaesthesia 2021;76:1212-1223.', doi: '10.1111/anae.15501', pmid: '34013531', read: 'none' },
+  V1: { supports: 'Ventilator defaults: tidal volume per kg predicted body weight and PEEP (full text pending; no default is pre-filled until read).', cite: 'Young CC, Harris EM, Vacchiano C, et al. Lung-protective ventilation for the surgical patient: international expert panel-based consensus recommendations. Br J Anaesth 2019;123:898-913.', doi: '10.1016/j.bja.2019.08.017', pmid: '31587835', read: 'none' },
 });
 
 // Verbatim from the A1 abstract (PubMed record 41203471, read 2 Dec 2026).
@@ -54,6 +54,13 @@ export const VENT_LIMITS = Object.freeze({
   pAlarmHigh: { min: 15, max: 60, unit: 'cmH2O', provenance: 'simulator_convention' },
   lungProtectiveDefaults: { value: null, provenance: 'pending_source', sourceIds: ['V1'], note: 'Tidal volume per kg PBW and PEEP defaults to be taken verbatim from V1.' },
 });
+
+/**
+ * Settings that need an explicit, logged clinician confirmation (simulator convention, not a clinical threshold): the
+ * model's own predicted alveolar ventilation for the entered settings, as a fraction of its illustrative reference
+ * ventilation (VENT_MODEL.REFERENCE_ALV_VENT_ML_PER_KG_MIN). Outside this band the settings are accepted only when confirmed.
+ */
+export const VENT_CONFIRM = Object.freeze({ LOW_FRACTION: 0.5, HIGH_FRACTION: 1.8, provenance: 'simulator_convention' });
 
 /** Illustrative model parameters (teaching physiology; not clinical quantities). */
 export const AIRWAY_MODEL = Object.freeze({
