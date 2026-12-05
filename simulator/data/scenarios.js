@@ -145,6 +145,10 @@ for (const exercise of assessmentCases) {
 // amount/rate from recommend(). `dial:'mac1'` selects a vaporizer setting of 1.0 ×
 // age-adjusted MAC (Mapleson 1996, library MAC40) clamped to the regimen's sourced range.
 
+// Intra-operative fentanyl increment in the example plans: the label gives increments "when indicated by response"
+// [S13]; a fixed 15 min after maintenance begins is a simulator stand-in for that judgement (convention).
+const FENTANYL_INCREMENT_WHY = Object.freeze({ text: 'Fentanyl increment 15 min into maintenance. Label: moderate-dose increments of 25–100 mcg given when indicated by response [S13]; the fixed time stands in for the clinician\'s judgement (simulator convention). Give more, earlier or later as the patient\'s response indicates.', provenance: 'simulator convention', sources: Object.freeze(['S13']) });
+
 const EXAMPLE_PLANS_RAW = [
   {
     id: 'ga_healthy', label: 'GA: propofol / fentanyl / rocuronium + sevoflurane', patientId: 'healthy_adult', mode: 'GA', sedationTarget: null,
@@ -156,7 +160,7 @@ const EXAMPLE_PLANS_RAW = [
       { phase: 'induction', atSec: 180, drugId: 'propofol', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'induction', atSec: 240, drugId: 'rocuronium', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'maintenance', atSec: 0, drugId: 'sevoflurane', regimenKey: 'maintenance', kind: 'inhaled', dial: 'mac1' },
-      { phase: 'maintenance', atSec: 900, drugId: 'fentanyl', regimenKey: 'maintenance', kind: 'bolus' },
+      { phase: 'maintenance', atSec: 900, drugId: 'fentanyl', regimenKey: 'maintenance', kind: 'bolus', timingRationale: FENTANYL_INCREMENT_WHY },
       { phase: 'emergence', atSec: 0, drugId: 'sevoflurane', kind: 'stop' },
       { phase: 'emergence', atSec: 0, drugId: 'ondansetron', regimenKey: 'emergence', kind: 'bolus' },
       { phase: 'emergence', atSec: 30, drugId: 'sugammadex', regimenKey: 'emergence', kind: 'bolus' },
@@ -186,12 +190,21 @@ const EXAMPLE_PLANS_RAW = [
   },
   {
     id: 'tiva_mh', label: 'TIVA for MH-susceptible patient — no succinylcholine, no volatile', patientId: 'mh_susceptible', mode: 'GA', sedationTarget: null,
+    // 2026-12 realism review: aligned with the opioid-based technique template (data/templates.js ga_opioid) —
+    // midazolam premedication, dexamethasone (PONV history; TIVA + two antiemetics), lidocaine pretreatment
+    // 10 s before propofol (label, injection pain) and an intra-operative fentanyl increment (propofol has no
+    // analgesic effect). A rocuronium top-up is left to the clinician: the label ties it to the response to the
+    // prior dose (TOF), not to a clock.
     steps: [
       { phase: 'premed', atSec: 0, drugId: 'auto', kind: 'antibiotic' },
+      { phase: 'premed', atSec: 0, drugId: 'midazolam', regimenKey: 'premed', kind: 'bolus' },
       { phase: 'induction', atSec: 0, drugId: 'fentanyl', regimenKey: 'induction', kind: 'bolus' },
+      { phase: 'induction', atSec: 0, drugId: 'dexamethasone', regimenKey: 'induction', kind: 'bolus' },
+      { phase: 'induction', atSec: 170, drugId: 'lidocaine', regimenKey: 'pretreatment', kind: 'bolus' },
       { phase: 'induction', atSec: 180, drugId: 'propofol', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'induction', atSec: 240, drugId: 'rocuronium', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'maintenance', atSec: 0, drugId: 'propofol', regimenKey: 'maintenance', kind: 'infusion' },
+      { phase: 'maintenance', atSec: 900, drugId: 'fentanyl', regimenKey: 'maintenance', kind: 'bolus', timingRationale: FENTANYL_INCREMENT_WHY },
       { phase: 'emergence', atSec: 0, drugId: 'propofol', kind: 'stop' },
       { phase: 'emergence', atSec: 0, drugId: 'ondansetron', regimenKey: 'emergence', kind: 'bolus' },
       { phase: 'emergence', atSec: 30, drugId: 'sugammadex', regimenKey: 'emergence', kind: 'bolus' },
