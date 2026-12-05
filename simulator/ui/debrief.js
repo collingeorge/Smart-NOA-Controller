@@ -37,7 +37,7 @@ export function renderDebrief(ctx, main) {
   }).catch(() => {});
   const assumptionsHost = h('div', {}, h('h4', {}, 'Model assumptions (from SOURCES.md)'), h('p', { class: 'hint' }, 'Loading…'));
   loadModelAssumptions().then((a) => { assumptionsHost.lastChild.replaceWith(assumptionsList(a)); });
-  const dl = h('button', { type: 'button', class: 'btn btn--primary', id: 'db-download' }, 'Download session (JSON)');
+  const dl = h('button', { type: 'button', class: 'btn', id: 'db-download' }, 'Download session (JSON)');
   dl.addEventListener('click', () => {
     const data = {
       notice: 'SIMULATION — fictional patient — educational use only. Not a medical device. Not medical advice.',
@@ -57,9 +57,21 @@ export function renderDebrief(ctx, main) {
     announce('Session JSON downloaded.');
   });
 
+  const pdf = () => downloadDebriefPdf('periop', p, main, {
+    plan: exportPlan(store.plan), planStatus, summary: s, log: sim.state.log, automaticMode: s.automatic,
+  });
+  const jump = (href, label) => h('a', { href }, label);
   fill(main, 
     h('div', { class: 'step-head' }, h('h2', { id: 'step-title', tabindex: '-1' }, '5 · Debrief'),
       h('p', { class: 'muted' }, `Simulated duration ${fmtClock(s.durationSec)} · ${sim.plan.mode === 'GA' ? 'general anaesthesia' : `MAC (${sim.plan.sedationTarget})`} · interlocks ${store.interlocks ? 'on' : 'off'} · seed ${sim.seed}. ${s.modelNote}`)),
+    // 2026-12 UX review: exports and a short map of the report come first, before the long evidence.
+    h('section', { class: 'card card--accent', id: 'db-top', 'aria-label': 'Debrief exports and contents' },
+      h('div', { class: 'actions actions--start', id: 'db-exports' },
+        h('button', { type: 'button', class: 'btn btn--primary', id: 'db-pdf', 'data-debrief-pdf': '', onclick: pdf }, 'Download debrief (PDF)'), dl),
+      h('p', { class: 'hint' }, `Outcome: ${sim.plan.mode === 'GA' ? (ext.tSec === null || ext.tSec === undefined ? 'not extubated' : `extubated at ${fmtClock(ext.tSec)}, readiness ${ext.ready ? 'met' : 'not met'}`) : 'sedation case'} · alarms raised ${s.alarms.length} · time MAP < 65 mmHg ${fmtClock(s.timeMapBelow65Sec)} · minimum SpO2 ${isNum(s.minSpo2) ? `${s.minSpo2} %` : '—'}.`),
+      h('nav', { class: 'db-jump', 'aria-label': 'Debrief sections' },
+        jump('#db-instructor', 'Instructor rubric'), ' · ', jump('#db-timing', 'Timing check'), ' · ', jump('#db-drug-totals', 'Medication totals'), ' · ',
+        jump('#db-alarms', 'Alarms'), ' · ', jump('#db-limits', 'Model limits'))),
     h('details', { class: 'card', open: true, id: 'db-instructor' },
       h('summary', {}, 'Instructor debrief'),
       build,
@@ -99,7 +111,7 @@ export function renderDebrief(ctx, main) {
     h('section', { class: 'card', id: 'db-timing' }, h('h3', {}, 'Timing check'),
       h('p', { class: 'hint' }, 'Each check compares when things happened with the timing rule and its source or simulator convention (engine/timing.js). It only compares times; it does not judge the illustrative physiology.'),
       s.timingChecks && s.timingChecks.length ? h('ul', { class: 'tchecks tchecks--light' }, timingCheckItems(s.timingChecks)) : h('p', {}, 'No timing events.')),
-    h('section', { class: 'card' }, h('h3', {}, 'Drug totals'),
+    h('section', { class: 'card', id: 'db-drug-totals' }, h('h3', {}, 'Drug totals'),
       s.lidocaine && s.lidocaine.totalMg > 0 ? h('p', { id: 'db-lido' }, `Lidocaine total ${fmtNum(s.lidocaine.totalMg, 3)} mg (${fmtNum(s.lidocaine.perKgIbw, 3)} mg/kg IBW), including pretreatment ${fmtNum(s.lidocaine.pretreatmentMg, 3)} mg (${s.lidocaine.pretreatmentDoses} dose${s.lidocaine.pretreatmentDoses === 1 ? '' : 's'}).${s.lidocaine.overlapWarning ? ' Pretreatment and IV lidocaine analgesic dosing overlapped (Foo 2021 check) ' : ' '}`, s.lidocaine.overlapWarning ? srcTags(['S1']) : null) : null,
       totals.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table', id: 'db-totals' },
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Drug'), h('th', { scope: 'col' }, 'Total'), h('th', { scope: 'col' }, `Per kg (TBW ${p.weightKg} kg)`))),
@@ -118,14 +130,14 @@ export function renderDebrief(ctx, main) {
     s.ventModes && s.ventModes.log.length ? h('section', { class: 'card', id: 'db-vent-modes' }, h('h3', {}, 'Ventilation modes'),
       h('p', {}, `Proposals ${s.ventModes.proposals} (approved ${s.ventModes.approved}, declined ${s.ventModes.declined}) · automatic corrections ${s.ventModes.autoChanges} · control handed back ${s.ventModes.handbacks.length} time(s).`),
       h('ol', { class: 'list list--tight' }, s.ventModes.log.map((e) => h('li', {}, h('span', { class: 'mono' }, fmtClock(e.tSec)), ` ${e.message}`)))) : null,
-    h('section', { class: 'card' }, h('h3', {}, 'Alarms'),
+    h('section', { class: 'card', id: 'db-alarms' }, h('h3', {}, 'Alarms'),
       s.alarms.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Priority'), h('th', { scope: 'col' }, 'Alarm'), h('th', { scope: 'col' }, 'From'), h('th', { scope: 'col' }, 'Cleared'))),
         h('tbody', {}, s.alarms.map((a) => h('tr', {}, h('td', {}, h('span', { class: `prio prio--${a.priority}` }, `${PRIORITY_SHAPES[a.priority]} ${PRIORITY_LABELS[a.priority]}`)), h('td', {}, a.message), h('td', { class: 'mono' }, fmtClock(a.sinceSec)), h('td', { class: 'mono' }, a.clearedSec === null ? 'still active' : fmtClock(a.clearedSec))))))) : h('p', {}, 'No alarms.')),
     h('section', { class: 'card' }, h('h3', {}, 'Plan steps'),
       planStatus.length ? h('ul', { class: 'list list--tight' }, planStatus.map((ps) => h('li', {}, `${getDrugById(lib, ps.drugId)?.name || ps.drugId} (${ps.phase}, ${ps.kind}): `,
         h('strong', { class: ps.status === 'blocked' ? 'error-text' : '' }, ps.status), ps.result && ps.result.blocked ? ` — ${ps.result.reasons.join('; ')}` : ''))) : h('p', {}, 'Empty plan.')),
-    h('section', { class: 'card card--muted' }, h('h3', {}, 'Model limits — read before drawing conclusions'),
+    h('section', { class: 'card card--muted', id: 'db-limits' }, h('h3', {}, 'Model limits — read before drawing conclusions'),
       h('ul', { class: 'list' },
         h('li', {}, 'This is an educational simulation with a fictional patient. It is not a medical device, not clinical decision support and not validated.'),
         h('li', {}, 'Physiology and PK/PD are illustrative except where the Model card records an implemented published model; other constants are fitted to label timing statements or are engine assumptions.'),
@@ -137,10 +149,7 @@ export function renderDebrief(ctx, main) {
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: () => ctx.go(4) }, '← Back to monitor'),
       h('button', { type: 'button', class: 'btn', onclick: () => { ctx.restartSim(); ctx.go(4); } }, 'Run again (same plan)'),
-      h('button', { type: 'button', class: 'btn btn--primary', 'data-debrief-pdf': '', onclick: () => downloadDebriefPdf('periop', p, main, {
-        plan: exportPlan(store.plan), planStatus, summary: s, log: sim.state.log, automaticMode: s.automatic,
-      }) }, 'Download debrief (PDF)'),
-      dl));
+      h('button', { type: 'button', class: 'btn btn--primary', onclick: pdf }, 'Download debrief (PDF)')));
 }
 
 function autoCard(A) {

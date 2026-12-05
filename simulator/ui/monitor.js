@@ -108,7 +108,25 @@ export function renderMonitor(ctx, main) {
 
   // ---------------- alarms
   const alarmList = h('ul', { class: 'alarm-list', id: 'mon-alarms' });
-  const alarmPanel = h('section', { class: 'hmi-panel', 'aria-labelledby': 'mon-alarms-h' }, h('h3', { id: 'mon-alarms-h' }, 'Alarms'), alarmList);
+  const alarmPanel = h('section', { class: 'hmi-panel', id: 'mon-alarms-panel', 'aria-labelledby': 'mon-alarms-h' }, h('h3', { id: 'mon-alarms-h' }, 'Alarms'), alarmList);
+
+  // ---------------- run summary strip (2026-12 UX review): stays in view while scrolling so the next action,
+  // the key readings and the most urgent alarm are seen together. Read-only: it repeats what the tiles,
+  // the Alarms panel and the next-step hints already show, and holds only in-page links (no buttons), so it
+  // can never give a drug, confirm a step or acknowledge an alarm.
+  const gl = {};
+  const glItem = (key, label) => { gl[key] = h('span', { class: 'glance__val mono' }, '—'); return h('span', { class: 'glance__item', dataset: { key } }, h('span', { class: 'glance__label' }, label), gl[key]); };
+  gl.clock = h('span', { class: 'glance__clock mono' }, '00:00'); gl.phase = h('span', { class: 'glance__phase' });
+  gl.alarm = h('p', { class: 'glance__alarm', id: 'glance-alarm' });
+  gl.next = h('p', { class: 'glance__next', id: 'glance-next' });
+  const jump = (href, label) => h('a', { href, class: 'glance__jump' }, label);
+  const glance = h('section', { class: 'glance', id: 'mon-glance', 'aria-label': 'Run summary' },
+    h('div', { class: 'glance__row' }, h('span', { class: 'glance__item' }, gl.clock, ' ', gl.phase),
+      glItem('hr', 'HR'), glItem('map', 'MAP'), glItem('spo2', 'SpO2'), glItem('etco2', 'EtCO2'), glItem('depth', 'Depth')),
+    gl.alarm, gl.next,
+    h('nav', { class: 'glance__nav', 'aria-label': 'Jump to Run panels' },
+      jump('#auto-panel', 'Guided'), jump('#mon-tiles', 'Vitals'), jump('#mon-alarms-panel', 'Alarms'), jump('#mon-drugs-panel', 'Drugs'),
+      jump('#mon-phase-panel', 'Phase'), jump('#mon-airway-panel', 'Airway'), jump('#mon-fluids-panel', 'Fluids'), jump('#mon-log-panel', 'Log')));
   let alarmSig = '';
 
   // ---------------- interlocks
@@ -260,7 +278,7 @@ export function renderMonitor(ctx, main) {
     pbtn('endsurgery', 'End procedure', () => caseAct('end_procedure')),
     pbtn('emergence', 'End sedation / recovery', () => caseAct('end_sedation')),
   ];
-  const phasePanel = h('section', { class: 'hmi-panel', 'aria-labelledby': 'mon-ph-h' }, h('h3', { id: 'mon-ph-h' }, 'Phase'), h('div', { class: 'btn-row' }, phaseCtl), nextHint);
+  const phasePanel = h('section', { class: 'hmi-panel', id: 'mon-phase-panel', 'aria-labelledby': 'mon-ph-h' }, h('h3', { id: 'mon-ph-h' }, 'Phase'), h('div', { class: 'btn-row' }, phaseCtl), nextHint);
 
   // ---------------- airway
   const awState = h('p', { class: 'aw-state', id: 'mon-aw-state' });
@@ -277,7 +295,7 @@ export function renderMonitor(ctx, main) {
   const fio2Sel = h('select', { id: 'aw-fio2', class: 'input input--hmi' }, [0.21, 0.3, 0.4, 0.5, 0.6, 0.8, 1].map((v) => h('option', { value: v, selected: Math.abs(sim.state.airway.fio2 - v) < 1e-9 }, v.toFixed(2))));
   const fio2Btn = h('button', { type: 'button', class: 'btn btn--hmi', id: 'aw-fio2-set' }, 'Set FiO2');
   fio2Btn.addEventListener('click', () => { act(`set_fio2:${fio2Sel.value}`); render(true); });
-  const airwayPanel = h('section', { class: 'hmi-panel', 'aria-labelledby': 'mon-aw-h' }, h('h3', { id: 'mon-aw-h' }, 'Airway & ventilation'), awState,
+  const airwayPanel = h('section', { class: 'hmi-panel', id: 'mon-airway-panel', 'aria-labelledby': 'mon-aw-h' }, h('h3', { id: 'mon-aw-h' }, 'Airway & ventilation'), awState,
     h('div', { class: 'btn-row' }, maskBtn, jawBtn, secBtn, ventOn, ventOff),
     h('div', { class: 'inline-form' }, h('label', { for: 'aw-fio2', class: 'label' }, 'FiO2'), fio2Sel, fio2Btn));
 
@@ -467,7 +485,7 @@ export function renderMonitor(ctx, main) {
   const fb = h('p', { class: 'feedback', id: 'mon-feedback', role: 'status' });
   const haltLine = h('p', { class: 'hmi-halt', id: 'mon-halt', hidden: true });
   function feedback(msg, bad = false, warn = false) { fb.textContent = msg; fb.className = `feedback ${bad ? 'feedback--bad' : warn ? 'feedback--warn' : 'feedback--ok'}`; }
-  const drugPanel = h('section', { class: 'hmi-panel hmi-panel--wide', 'aria-labelledby': 'mon-drugs-h' }, h('h3', { id: 'mon-drugs-h' }, 'Drugs & infusions'), drugEmpty, drugTable, adminForm);
+  const drugPanel = h('section', { class: 'hmi-panel hmi-panel--wide', id: 'mon-drugs-panel', 'aria-labelledby': 'mon-drugs-h' }, h('h3', { id: 'mon-drugs-h' }, 'Drugs & infusions'), drugEmpty, drugTable, adminForm);
 
   // ---------------- readiness (GA)
   const readyList = h('ul', { class: 'ready-list', id: 'mon-ready' });
@@ -564,8 +582,8 @@ export function renderMonitor(ctx, main) {
   const autoTiming = h('ul', { class: 'tchecks', id: 'auto-timing' });
   const autoTimingBox = h('details', { class: 'auto-timing', id: 'auto-timing-box', open: true }, h('summary', {}, 'Timing check (live)'), autoTiming);
   const autoSeq = h('ol', { class: 'auto-seq', id: 'auto-seq' });
-  const autoPause = h('button', { type: 'button', class: 'btn btn--hmi', id: 'auto-pause' }, 'Pause');
-  const autoResume = h('button', { type: 'button', class: 'btn btn--hmi', id: 'auto-resume' }, 'Resume');
+  const autoPause = h('button', { type: 'button', class: 'btn btn--hmi', id: 'auto-pause' }, 'Pause guided mode');
+  const autoResume = h('button', { type: 'button', class: 'btn btn--hmi', id: 'auto-resume' }, 'Resume guided mode');
   const autoTake = h('button', { type: 'button', class: 'btn btn--hmi btn--warn', id: 'auto-takeover' }, 'Take over manually');
   const autoGuided = h('button', { type: 'button', class: 'btn btn--hmi btn--primary', id: 'auto-guided' }, 'Start guided mode');
   const autoFull = h('button', { type: 'button', class: 'btn btn--hmi', id: 'auto-full' }, 'Run full case automatically');
@@ -575,10 +593,15 @@ export function renderMonitor(ctx, main) {
   autoGuided.setAttribute('aria-describedby', 'auto-suspended-note'); autoFull.setAttribute('aria-describedby', 'auto-suspended-note');
   const autoStartRow = h('div', { class: 'btn-row', id: 'auto-start-row' }, autoGuided, autoFull);
   const autoCtlRow = h('div', { class: 'btn-row', id: 'auto-ctl-row' }, autoPause, autoResume, autoTake);
+  // The long explanation is collapsed once a mode starts (2026-12 UX review), so the Next cue and the controls
+  // stay near the top of the panel. It reopens with one click.
+  const autoIntro = h('p', { class: 'hint hint--hmi', id: 'auto-intro' });
+  const autoIntroBox = h('details', { class: 'auto-intro', id: 'auto-intro-box', open: true }, h('summary', {}, 'How guided and automatic modes work'), autoIntro);
   const autoPanel = h('section', { class: 'hmi-panel auto-panel', id: 'auto-panel', 'aria-labelledby': 'auto-h', 'data-auto-safe': 'auto-panel' },
     h('h3', { id: 'auto-h' }, 'Guided & automatic modes'), autoBanner,
-    h('p', { class: 'hint hint--hmi', id: 'auto-intro' }, `Use the patient and plan already entered (doses are not changed) and start the case from 00:00. Guided mode runs each phase from your plan and waits for you at every transition; the full demonstration walks the same sequence on fixed timings. Both pause for an interlock hold or a HIGH-priority alarm (never clearing or acknowledging it), never extubate unless the readiness checklist is met, and end as soon as you use any manual control. In a general anaesthetic, guided mode also pauses once if you have not started maintenance 2 min after confirming the tube, and once as the induction dose wears off (depth index rising to 55) before maintenance; it never starts maintenance for you. A transition still waiting after its time limit (for example "Start procedure" after 15 min) pauses guided mode once and lists what is missing; it never completes those items for you. Every step is logged (log kind "auto").`),
-    autoStartRow, autoSuspendNote, autoStatus, nextGuidedAction, autoPaused, autoCtlRow, autoCountdown, decisionPrompt, autoGate, autoCk, autoUnmet, advAuto.el, depthAuto.el, autoTimingBox, autoSeq);
+    autoStartRow, autoSuspendNote, autoStatus, nextGuidedAction, autoPaused, autoCtlRow, autoIntroBox, autoCountdown, decisionPrompt, autoGate, autoCk, autoUnmet, advAuto.el, depthAuto.el, autoTimingBox, autoSeq);
+  const AUTO_INTRO_TEXT = `Use the patient and plan already entered (doses are not changed) and start the case from 00:00. Guided mode runs each phase from your plan and waits for you at every transition; the full demonstration walks the same sequence on fixed timings. Both pause for an interlock hold or a HIGH-priority alarm (never clearing or acknowledging it), never extubate unless the readiness checklist is met, and end as soon as you use any manual control. In a general anaesthetic, guided mode also pauses once if you have not started maintenance 2 min after confirming the tube, and once as the induction dose wears off (depth index rising to 55) before maintenance; it never starts maintenance for you. A transition still waiting after its time limit (for example "Start procedure" after 15 min) pauses guided mode once and lists what is missing; it never completes those items for you. Every step is logged (log kind "auto").`;
+  autoIntro.textContent = AUTO_INTRO_TEXT;
   const startAuto = (mode) => {
     if (sim.core && sim.core.suspended) { feedback(SUSPENDED_START_MESSAGE, true); announce(SUSPENDED_START_MESSAGE, true); render(true); return; }
     if (sim.state.tSec > 0 || sim.state.phase !== 'premed') { ctx.restartSim(); store.run.autoStart = mode; ctx.rerender(); return; }
@@ -633,10 +656,17 @@ export function renderMonitor(ctx, main) {
   // play, restart) ends guided/automatic mode first; speed, alarm acknowledge, "Resume hold" and
   // the mode panel itself do not (data-auto-safe).
   const describeControl = (b) => (b.getAttribute('aria-label') || b.textContent || b.id || 'control').trim().replace(/\s+/g, ' ');
+  let autoWasActive = false;
   function renderAuto() {
     const A = run.auto; const st = A ? A.status() : null;
     const active = !!(st && st.active);
     autoStartRow.hidden = active; autoCtlRow.hidden = !active;
+    // Collapse the explanation once, when a mode starts; the learner can reopen it.
+    if (active && !autoWasActive) autoIntroBox.open = false;
+    autoWasActive = active;
+    // Name what each pause control pauses (the toolbar button only stops the clock).
+    const modeName = st && st.mode === 'full' ? 'demonstration' : 'guided mode';
+    setText(autoPause, `Pause ${modeName}`); setText(autoResume, `Resume ${modeName}`);
     const suspendedNow = !!(sim.core && sim.core.suspended);
     autoGuided.disabled = suspendedNow; autoFull.disabled = suspendedNow; autoSuspendNote.hidden = active || !suspendedNow;
     autoBanner.hidden = !st; if (st) setText(autoBanner, st.banner);
@@ -730,7 +760,7 @@ export function renderMonitor(ctx, main) {
   let logLen = -1;
   const visibleEvents = [];
   logFilter.addEventListener('change', () => { logLen = -1; renderLog(); });
-  const logPanel = h('section', { class: 'hmi-panel hmi-panel--wide', 'aria-labelledby': 'mon-log-h' }, h('h3', { id: 'mon-log-h' }, 'Event log'),
+  const logPanel = h('section', { class: 'hmi-panel hmi-panel--wide', id: 'mon-log-panel', 'aria-labelledby': 'mon-log-h' }, h('h3', { id: 'mon-log-h' }, 'Event log'),
     h('div', { class: 'inline-form' }, h('label', { for: 'log-filter', class: 'label' }, 'Show'), logFilter), logList);
 
   // ---------------- airway view (same patient and clock): Anesthesia | Airway | Both. Switching views only changes
@@ -747,6 +777,7 @@ export function renderMonitor(ctx, main) {
   const viewGroup = h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'View', 'data-auto-safe': 'view' }, h('span', { class: 'label' }, 'View'), viewBtns);
   function setView(k) {
     run.airwayView = k;
+    queueMicrotask(setStickyH);
     for (const b of viewBtns) b.setAttribute('aria-pressed', String(b.dataset.view === k));
     const hmi = document.getElementById('hmi');
     if (hmi) for (const [v] of AIRWAY_VIEWS) hmi.classList.toggle(`hmi--view-${v}`, v === k);
@@ -760,13 +791,13 @@ export function renderMonitor(ctx, main) {
     h('div', { class: 'step-head' }, h('h2', { id: 'step-title', tabindex: '-1' }, '4 · Run'),
       h('p', { class: 'muted' }, `${isGA ? 'General anaesthesia' : `MAC / sedation (target: ${sim.plan.sedationTarget})`} · fictional patient ${patient.sex}, ${patient.ageYears} y, ${patient.weightKg} kg · seed ${sim.seed} · all values are illustrative model output.`)),
     h('div', { class: 'hmi', id: 'hmi' },
-      h('div', { class: 'hmi-toolbar' },
+      h('div', { class: 'hmi-head' }, h('div', { class: 'hmi-toolbar' },
         h('div', { class: 'hmi-toolbar__group' }, h('span', { class: 'label' }, 'Sim time'), clock, phaseEl),
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Playback' }, playBtn, stepBtns),
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Speed' }, h('span', { class: 'label' }, 'Speed'), speedBtns),
         viewGroup,
         h('div', { class: 'hmi-toolbar__group' }, ilBadge, restartBtn),
-        haltLine),
+        haltLine), glance),
       fb, susBanner, holdBanner, autoPanel, advRun.el, depthRun.el,
       h('div', { class: 'hmi-split', id: 'hmi-split' },
         h('div', { class: 'hmi-split__col hmi-split__col--airway', id: 'hmi-col-airway' }, awView.el),
@@ -791,7 +822,7 @@ export function renderMonitor(ctx, main) {
   function setPlaying(p, quiet = false) {
     if (p) { haltLine.hidden = true; haltLine.textContent = ''; }
     run.playing = p; if (p) sim.play(); else sim.pause();
-    playBtn.textContent = p ? '❚❚ Pause' : '▶ Play'; playBtn.setAttribute('aria-pressed', String(p));
+    playBtn.textContent = p ? '❚❚ Pause clock' : '▶ Play'; playBtn.setAttribute('aria-pressed', String(p));
     if (p) { lastTs = null; if (!raf) raf = requestAnimationFrame(frame); }
     if (!quiet) announce(p ? `Playing at ${run.speed} times.` : 'Paused.');
   }
@@ -951,6 +982,7 @@ export function renderMonitor(ctx, main) {
       if (sig !== readyList.dataset.sig) { readyList.dataset.sig = sig; reconcileKeyed(readyList, r.criteria, { key: (c) => c.id, create: readinessItem, update: updateReadinessItem }); }
     }
     renderAuto();
+    renderGlance();
     const av = advisor.view(); const dv = depthAdvisor.view();
     // Both cards can show at once: each names the other so the two are read together.
     const hypo = av.visible && (av.kind === 'hypotension' || av.kind === 'hypotension_recovering');
@@ -961,6 +993,26 @@ export function renderMonitor(ctx, main) {
     depthRun.update(dv, depthCross); depthAuto.update(autoOn ? dv : null, depthCross);
     renderLog();
     drawCharts();
+  }
+
+  function renderGlance() {
+    const S = sim.state;
+    setText(gl.clock, clock.textContent); setText(gl.phase, phaseEl.textContent);
+    for (const k of ['hr', 'spo2', 'etco2', 'depth']) setText(gl[k], tiles[k].val.textContent);
+    setText(gl.map, S.sensors.map === 'fault' || !isNum(S.vitals.map) ? '—' : String(S.vitals.map));
+    for (const k of ['hr', 'map', 'spo2', 'etco2', 'depth']) {
+      const a = alarmFor(k === 'map' ? 'bp' : k);
+      gl[k].parentElement.className = `glance__item${a ? ` glance__item--${a.priority}` : ''}`;
+    }
+    // Most urgent alarm still needing attention (active, or latched and not yet acknowledged).
+    let top = null;
+    for (const a of S.alarms) if ((a.active || !a.acknowledged) && (!top || RANK[a.priority] > RANK[top.priority] || (RANK[a.priority] === RANK[top.priority] && a.active && !top.active))) top = a;
+    const more = S.alarms.filter((a) => (a.active || !a.acknowledged) && a !== top).length;
+    setText(gl.alarm, top ? `${PRIORITY_SHAPES[top.priority]} ${PRIORITY_LABELS[top.priority]}${top.active ? '' : ' (latched)'}${top.acknowledged ? ' · acknowledged' : ''}: ${top.message}${more ? ` · +${more} more in Alarms` : ''}` : 'No active alarms.');
+    gl.alarm.className = `glance__alarm${top ? ` glance__alarm--${top.priority}` : ''}`;
+    const guidedNext = !nextGuidedAction.hidden && nextGuidedAction.textContent;
+    const paused = run.auto && run.auto.state === 'paused';
+    setText(gl.next, paused ? `Guided mode paused: ${autoPausedHead.textContent.replace(/^Paused — /, '')}` : guidedNext || nextHint.textContent);
   }
 
   function renderFluids() {
@@ -1100,6 +1152,16 @@ export function renderMonitor(ctx, main) {
     }
   }
 
+  // Height of whatever stays stuck at the top of the Run screen (toolbar + strip side by side at >= 1200 px, the
+  // strip alone otherwise), so in-page jumps land below it. Layout only.
+  function setStickyH() {
+    const head = glance.parentElement;
+    const el = head && getComputedStyle(head).position === 'sticky' ? head : glance;
+    document.documentElement.style.setProperty('--hmi-sticky-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+  }
+  setStickyH();
+  const stickyRo = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(setStickyH) : null;
+  if (stickyRo) { stickyRo.observe(glance); stickyRo.observe(document.getElementById('hmi')); }
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => drawCharts()) : null;
   if (ro) for (const c of charts) ro.observe(c.canvas);
 
@@ -1113,7 +1175,7 @@ export function renderMonitor(ctx, main) {
   else if (run.playing) setPlaying(true);
 
   return {
-    leave() { if (run.auto && run.auto.state === 'running') run.auto.pause('Paused: left the Run screen.'); run.autoListener = null; alive = false; if (raf) cancelAnimationFrame(raf); raf = null; if (ro) ro.disconnect(); if (run.playing) { run.playing = false; sim.pause(); } },
+    leave() { if (run.auto && run.auto.state === 'running') run.auto.pause('Paused: left the Run screen.'); run.autoListener = null; alive = false; if (raf) cancelAnimationFrame(raf); raf = null; if (ro) ro.disconnect(); if (stickyRo) stickyRo.disconnect(); if (run.playing) { run.playing = false; sim.pause(); } },
   };
 }
 

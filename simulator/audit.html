@@ -13,7 +13,7 @@
   </div></header>
   <main id="main" class="container">
     <h1>Testing and audit</h1>
-    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>).</p>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>); the layout was revised after a usability review (<a href="#change-2026-12-05e">details</a>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
     <nav class="actions" aria-label="On this page">
       <a class="btn" href="#current-results">Current results</a>
@@ -42,7 +42,7 @@
         <thead><tr><th scope="col">Area</th><th scope="col">What runs</th><th scope="col">Latest result</th></tr></thead>
         <tbody>
           <tr><td>Regression (simulator engine and data)</td><td>464 tests in 39 suites</td><td>464 passed, 0 failed</td></tr>
-          <tr><td>Browser end-to-end</td><td>39 tests in a real browser (Playwright, Chromium), including text-contrast checks on both airway screens</td><td>39 passed. The GitHub workflow failed on 3 December and passes again with the fix (<a href="#audit-2026-12-03">finding 1</a>)</td></tr>
+          <tr><td>Browser end-to-end</td><td>40 tests in a real browser (Playwright, Chromium), including text-contrast checks on both airway screens</td><td>40 passed. The GitHub workflow failed on 3 December and passes again with the fix (<a href="#audit-2026-12-03">finding 1</a>)</td></tr>
           <tr><td>Safety stress (seeded random and hostile inputs)</td><td><code>safety-fuzz-2026-12</code>, also run at ten and twenty-five times its size (<code>FUZZ_SCALE=10</code>, <code>25</code>)</td><td>Pass at 25×: 30,000 drug commands, 75,000 ventilator settings, 10,000 mode limits, 100 automatic runs of 40 min, 45,000 airway actions</td></tr>
           <tr><td>Module syntax</td><td>Every browser module parsed (<code>node --check</code>)</td><td>Pass</td></tr>
           <tr><td>Documentation consistency</td><td>Model card and safety diagrams regenerated and compared with the code</td><td>Match</td></tr>
@@ -95,7 +95,7 @@
           <tr><td><strong>Total</strong></td><td><strong>464</strong></td><td></td></tr>
         </tbody>
       </table></div>
-      <p>Plus 39 browser end-to-end tests and 81 Python reference-controller tests.</p>
+      <p>Plus 40 browser end-to-end tests and 81 Python reference-controller tests.</p>
     </section>
 
     <section class="card" id="safety-tests">
@@ -135,6 +135,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
         <tbody>
+          <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (fifth section)</td><td>Layout revised after a usability review: guided start first on Patient, a read-only Run summary strip that stays in view, named pause controls, guided-case notes on Assessment and Plan, Debrief exports at the top. 1 new browser test; 464 engine tests and 40 browser tests pass</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (fourth section)</td><td>Remifentanil added from the ULTIVA label [S57] with the Minto 1997 PK model [S58]; new propofol–remifentanil TIVA example; lactated Ringer's maintenance in every example plan. 464 engine tests, 39 browser tests and a visible-browser click-through pass</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (third section)</td><td>TIVA example realism review: midazolam premedication, dexamethasone, lidocaine 10 mg immediately before propofol, a fentanyl increment in maintenance; rocuronium top-ups stay response-guided. 2 new tests; all suites pass.</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (second section)</td><td>Run screen: side-by-side airway and haemodynamic view (default), clock stop with a message on a new HIGH alarm in manual control, "no infusion · last bolus" in the drug table; guided mode pauses once when a transition waits past its time limit. Every example case run by clicking in a visible browser. 3 new engine tests; all suites pass.</td></tr>
@@ -198,6 +199,21 @@
       <ul>
         <li><strong>Tests:</strong> 2 new engine tests; a visible-browser click-through (guided, full, delayed maintenance) shows each dose in order and extubation with readiness met. All 450 engine tests, 39 browser tests, 1,812 stress runs and the 10× and 25× safety stress runs pass.</li>
         <li><strong>Limits:</strong> no remifentanil in the library, so no propofol–remifentanil infusion technique; no maintenance crystalloid in the example plans; no clinician review.</li>
+      </ul>
+      <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
+    </section>
+
+    <section class="card" id="change-2026-12-05e">
+      <h2>5 December 2026 — layout after a usability review</h2>
+      <p>A usability review of the live site (1440, 768 and 390 px) found the guided start below the first screen on a phone, Run controls and readings several screens apart, two controls both labelled "Pause", and the Debrief downloads after the full report. Layout and wording only: no engine, dosing or safety rule changed.</p>
+      <ul>
+        <li><strong>Patient:</strong> "Start guided case" comes first, with what it does; the objectives and glossary are folded; the example picker and form follow. Measured top of the button: 438 / 511 / 720 px (was about 561 / 705 / 1,051 in the review).</li>
+        <li><strong>Run:</strong> a summary strip under the toolbar stays in view: clock, phase, HR, MAP, SpO2, EtCO2, depth index, the most urgent alarm, the next step and links to each panel. It holds links only, so it cannot give a drug, confirm a step or acknowledge an alarm, and using it does not end guided mode. The guided-mode explanation collapses once a mode starts. The toolbar button reads "Pause clock"; the panel buttons read "Pause/Resume guided mode" (or "demonstration").</li>
+        <li><strong>Assessment and Plan:</strong> in the guided case, a note says what to review and which button moves on.</li>
+        <li><strong>Debrief:</strong> "Download debrief (PDF)" and "Download session (JSON)" are at the top with a one-line outcome and links to the rubric, timing, totals, alarms and model limits.</li>
+        <li><strong>Also:</strong> the duplicate "Testing &amp; audit" link was removed from the top bar; "Sources (quick view)" and "Clinical sources page" are now distinct; Case files is split into "Save a case" and "Open a case"; "1 fields need correcting" now reads "1 field needs correcting".</li>
+        <li><strong>Tests:</strong> 1 new browser test (at 1440 and 390 px); 464 engine tests and 40 browser tests pass.</li>
+        <li><strong>Not done:</strong> a full Run workspace redesign, a basics/advanced split of the patient form, a preview of what an imported case replaces, and a screen-reader pass.</li>
       </ul>
       <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
     </section>

@@ -111,6 +111,7 @@ export function renderPatient(ctx, main) {
 
   // --- examples
   const guided = h('button', { type: 'button', class: 'btn btn--primary', id: 'pf-start-guided' }, 'Start guided case');
+  guided.setAttribute('aria-describedby', 'pf-guided-hint');
   guided.addEventListener('click', () => ctx.startGuidedExample());
   const exSel = h('select', { id: 'pf-example', class: 'input' },
     h('option', { value: '' }, 'Choose a fictional example…'),
@@ -199,7 +200,7 @@ export function renderPatient(ctx, main) {
     const errs = refreshErrors();
     if (errs.size) {
       errorSummary.focus();
-      announce(`${errs.size} field${errs.size === 1 ? '' : 's'} need correcting.`, true);
+      announce(`${errs.size} ${errs.size === 1 ? 'field needs' : 'fields need'} correcting.`, true);
       return;
     }
     ctx.go(2);
@@ -207,26 +208,30 @@ export function renderPatient(ctx, main) {
 
   fill(main, 
     h('div', { class: 'step-head' },
-      h('h2', { id: 'step-title', tabindex: '-1' }, '1 · Patient'),
-      h('p', { class: 'muted' }, 'Enter a fictional adult patient (18–90 y). Pregnancy, paediatrics, cardiac bypass and neuraxial/regional techniques are not modelled.')),
-    h('section', { class: 'card card--accent' },
-      h('h3', {}, 'Load an example case'),
-      h('p', { class: 'muted' }, 'Loads a fictional patient and the matching example plan (doses are filled from the drug library at load time).'),
+      h('h2', { id: 'step-title', tabindex: '-1' }, '1 · Patient')),
+    // 2026-12 UX review: the guided start comes first; the objectives and glossary are one click away.
+    h('section', { class: 'card card--accent', id: 'pf-start' },
       h('h3', {}, 'Guided practice'),
-      h('p', {}, 'Use a fictional adult case to practice selecting a plan, recognizing medication lockouts, and explaining your decisions.'),
-      h('ul', { class: 'list list--tight' },
-        h('li', {}, 'Identify the patient’s malignant hyperthermia susceptibility and explain how it changes the medication options.'),
-        h('li', {}, 'Use the monitor and airway cues to decide when the next action is available.'),
-        h('li', {}, 'Use the debrief timeline to explain one decision and what changed afterward.')),
-      guided,
+      h('p', {}, 'Practise a fictional adult case step by step: review the assessment and plan, then run it in guided mode.'),
+      h('div', { class: 'actions actions--start' }, guided),
+      h('p', { class: 'hint', id: 'pf-guided-hint' }, 'Loads an MH-susceptible adult and opens the assessment. Continue through the plan; guided mode starts when you reach Run and waits for you at every transition.'),
+      h('details', { id: 'pf-objectives' },
+        h('summary', {}, 'What you’ll practise'),
+        h('ul', { class: 'list list--tight' },
+          h('li', {}, 'Identify the patient’s malignant hyperthermia susceptibility and explain how it changes the medication options.'),
+          h('li', {}, 'Use the monitor and airway cues to decide when the next action is available.'),
+          h('li', {}, 'Use the debrief timeline to explain one decision and what changed afterward.'))),
       h('details', {},
         h('summary', {}, 'Monitor glossary'),
         h('dl', {},
           h('dt', {}, 'MAP'), h('dd', {}, 'Mean arterial pressure. The monitor reports it in mmHg.'),
           h('dt', {}, 'BIS-style index'), h('dd', {}, 'A simulated processed-EEG index that helps you discuss changes in anesthetic depth. Compare it with the airway and other monitor findings.'),
           h('dt', {}, 'TOF and TOFR'), h('dd', {}, 'Train-of-four count and ratio. They describe the simulated response to nerve stimulation and help you follow neuromuscular block and recovery.'))),
+      h('h3', {}, 'Or load an example case'),
+      h('p', { class: 'muted' }, 'Loads a fictional patient and the matching example plan (doses are filled from the drug library at load time). To build your own patient, fill in the form below.'),
       h('div', { class: 'inline-form' }, h('label', { for: 'pf-example', class: 'label' }, 'Example case'), exSel, exBtn),
       objective),
+    h('p', { class: 'muted', id: 'pf-form-intro' }, 'Or enter your own fictional adult patient (18–90 y). Pregnancy, paediatrics, cardiac bypass and neuraxial/regional techniques are not modelled.'),
     form);
   updatePreview();
   refreshErrors();

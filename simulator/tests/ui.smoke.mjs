@@ -1347,6 +1347,39 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.click('#open-sources'); assert.ok(await noHScroll(page), 'sources'); await page.click('#sources-dialog [data-close-dialog]');
     });
 
+    await t.test('2026-12 UX review: guided start first, Run summary strip (read-only), clear pause labels, Debrief exports at the top', async () => {
+      for (const [w, hgt] of [[1440, 900], [390, 844]]) {
+        await page.setViewportSize({ width: w, height: hgt });
+        await page.goto(URL_); await page.waitForSelector('#pf-start-guided');
+        // The guided start is on the first screen, before the example picker and the form; objectives are folded.
+        const y = await page.evaluate(() => ({ start: document.getElementById('pf-start-guided').getBoundingClientRect().bottom, ex: document.getElementById('pf-example').getBoundingClientRect().top, objOpen: document.getElementById('pf-objectives').open }));
+        assert.ok(y.start <= hgt && y.start < y.ex && !y.objOpen, `${w}: guided start on the first screen (${JSON.stringify(y)})`);
+        await page.click('#pf-start-guided');
+        assert.match(await page.textContent('#as-guided-note'), /Guided case, step 1 of 3/);
+        await page.click('#as-continue'); assert.match(await page.textContent('#pl-guided-note'), /Guided case, step 2 of 3/);
+        await page.click('#pl-continue'); await page.waitForSelector('#mon-glance');
+        await page.waitForFunction(() => document.getElementById('auto-panel').classList.contains('auto-panel--active'));
+        assert.equal(await page.evaluate(() => document.getElementById('auto-intro-box').open), false, `${w}: explanation collapsed once guided mode starts`);
+        assert.equal((await page.textContent('#auto-pause')).trim(), 'Pause guided mode');
+        assert.equal((await page.textContent('#auto-resume')).trim(), 'Resume guided mode');
+        assert.match((await page.textContent('#mon-play')).trim(), /^(▶ Play|❚❚ Pause clock)$/);
+        // Read-only strip: links only, no buttons or form controls.
+        assert.equal(await page.locator('#mon-glance button, #mon-glance input, #mon-glance select').count(), 0, 'strip holds no controls');
+        assert.match(await page.textContent('#glance-next'), /\S/); assert.match(await page.textContent('#glance-alarm'), /No active alarms|HIGH|MEDIUM|LOW/);
+        // A jump keeps guided mode running and lands below the sticky strip; the strip stays below the banner.
+        await page.click('#mon-glance a[href="#mon-drugs-panel"]'); await page.waitForTimeout(300);
+        const g = await page.evaluate(() => { const st = document.getElementById('mon-glance').getBoundingClientRect(); const bn = document.querySelector('.sim-banner').getBoundingClientRect(); const d = document.getElementById('mon-drugs-h').getBoundingClientRect(); const head = document.querySelector('.hmi-head'); const top = getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect() : st; return { stripTop: st.top, bannerBottom: bn.bottom, stickyBottom: top.bottom, drugsTop: d.top, vh: innerHeight, active: document.getElementById('auto-panel').classList.contains('auto-panel--active') }; });
+        assert.ok(g.active, `${w}: in-page link did not end guided mode`);
+        assert.ok(Math.abs(g.stripTop - g.bannerBottom) < 2 || g.stripTop > g.bannerBottom, `${w}: strip below the banner (${JSON.stringify(g)})`);
+        assert.ok(g.drugsTop >= g.stickyBottom - 1 && g.drugsTop < g.vh, `${w}: jump target visible below the strip (${JSON.stringify(g)})`);
+        assert.ok(await noHScroll(page), `${w}: no horizontal scroll on Run`);
+        await page.click('#mon-debrief'); await page.waitForSelector('#db-pdf');
+        const d = await page.evaluate(() => ({ pdf: document.getElementById('db-pdf').getBoundingClientRect().bottom + scrollY, json: document.getElementById('db-download').getBoundingClientRect().bottom + scrollY, rubric: document.getElementById('db-instructor').getBoundingClientRect().top + scrollY }));
+        assert.ok(d.pdf <= hgt && d.json <= hgt + 80 && d.pdf < d.rubric, `${w}: Debrief exports before the report (${JSON.stringify(d)})`);
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+    });
+
     const junk = await page.evaluate(() => [...new Set(window.__junkText)]);
     assert.deepEqual(junk, [], `text rendered as null/undefined/NaN/[object …]:\n${junk.join('\n')}`);
     assert.deepEqual(problems, [], `console/CSP/network problems:\n${problems.join('\n')}`);
