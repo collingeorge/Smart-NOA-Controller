@@ -13,7 +13,7 @@
   </div></header>
   <main id="main" class="container">
     <h1>Testing and audit</h1>
-    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>).</p>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
     <nav class="actions" aria-label="On this page">
       <a class="btn" href="#current-results">Current results</a>
@@ -41,7 +41,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Area</th><th scope="col">What runs</th><th scope="col">Latest result</th></tr></thead>
         <tbody>
-          <tr><td>Regression (simulator engine and data)</td><td>445 tests in 36 suites</td><td>445 passed, 0 failed</td></tr>
+          <tr><td>Regression (simulator engine and data)</td><td>448 tests in 37 suites</td><td>448 passed, 0 failed</td></tr>
           <tr><td>Browser end-to-end</td><td>39 tests in a real browser (Playwright, Chromium), including text-contrast checks on both airway screens</td><td>39 passed. The GitHub workflow failed on 3 December and passes again with the fix (<a href="#audit-2026-12-03">finding 1</a>)</td></tr>
           <tr><td>Safety stress (seeded random and hostile inputs)</td><td><code>safety-fuzz-2026-12</code>, also run at ten and twenty-five times its size (<code>FUZZ_SCALE=10</code>, <code>25</code>)</td><td>Pass at 25×: 30,000 drug commands, 75,000 ventilator settings, 10,000 mode limits, 100 automatic runs of 40 min, 45,000 airway actions</td></tr>
           <tr><td>Module syntax</td><td>Every browser module parsed (<code>node --check</code>)</td><td>Pass</td></tr>
@@ -60,7 +60,7 @@
 
     <section class="card" id="test-catalog">
       <h2>Test catalog</h2>
-      <p>The 445 regression tests, by suite. The <a href="TESTING.md">text version</a> describes each suite.</p>
+      <p>The 448 regression tests, by suite. The <a href="TESTING.md">text version</a> describes each suite.</p>
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Suite</th><th scope="col">Tests</th><th scope="col">What it checks</th></tr></thead>
         <tbody>
@@ -89,7 +89,8 @@
           <tr><td>repeat-dose-guards-2026-11</td><td>8</td><td>Repeat-dose limits and hostile case files</td></tr>
           <tr><td>earlier audits (1126, 1127, 05l, 05r, 05t)</td><td>32</td><td>Regressions for each earlier audit finding</td></tr>
           <tr><td>safety-diagrams, debrief-pdf, monitor-summary, published-paths, syntax-check</td><td>10</td><td>Generated diagrams, debrief PDF and worksheets, monitor statistics, no build paths published, module syntax</td></tr>
-          <tr><td><strong>Total</strong></td><td><strong>445</strong></td><td></td></tr>
+          <tr><td>gate-timeout-pause-2026-12</td><td>3</td><td>Guided mode pauses once when a transition is still waiting after its time limit, and the pause acts on nothing and confirms no clinician item</td></tr>
+          <tr><td><strong>Total</strong></td><td><strong>448</strong></td><td></td></tr>
         </tbody>
       </table></div>
       <p>Plus 39 browser end-to-end tests and 81 Python reference-controller tests.</p>
@@ -104,6 +105,7 @@
         <li><strong>Airway and ventilation:</strong> plans cannot be skipped or reversed; front-of-neck access only after a "can't intubate, can't oxygenate" declaration, which is never blocked but is flagged for the debrief when no rescue was tried; a tube counts as secured only with sustained exhaled CO2; ventilator settings predicting marked hypo- or hyperventilation need an explicit, logged confirmation; guided and automatic ventilation never act outside the clinician's bounds and never extubate.</li>
         <li><strong>Random and hostile inputs:</strong> the seeded stress test (<code>safety-fuzz-2026-12</code>) at ten times its normal size: 12,000 hostile drug commands, 30,000 ventilator settings, 4,000 ventilation-mode limits, 40 automatic runs of 40 simulated minutes with random emergencies, and 18,000 random airway actions. No safety rule was broken.</li>
         <li><strong>Maintenance prompt (5 Dec 2026):</strong> in every GA example and seed, guided mode pauses with a prompt 2 min after tube confirmation and again before the depth alarm when maintenance has not been started; the prompt calls no drug, phase, airway, ventilator or approval function. Tested in the engine and with the real play loop at 60× in the browser.</li>
+        <li><strong>Timeout pause and clock stop (5 Dec 2026):</strong> guided mode pauses once when a transition waits past its time limit, and in manual control a new HIGH alarm stops the clock once; neither confirms, gives, changes or acknowledges anything (spied in the engine; checked in the browser).</li>
         <li><strong>Parity:</strong> the web engine and the Python controller make the same interlock decisions (31 parity tests and 81 Python tests).</li>
       </ul>
     </section>
@@ -131,6 +133,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
         <tbody>
+          <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (second section)</td><td>Run screen: side-by-side airway and haemodynamic view (default), clock stop with a message on a new HIGH alarm in manual control, "no infusion · last bolus" in the drug table; guided mode pauses once when a transition waits past its time limit. Every example case run by clicking in a visible browser. 3 new engine tests; all suites pass.</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a></td><td>Guided mode: early prompt (a pause, Resume continues) when maintenance has not been started 2 min after tube confirmation or as the induction dose wears off. It never gives a drug or confirms a step; the HIGH depth alarm is unchanged. 19 new tests; all suites pass.</td></tr>
           <tr><td>3 Dec 2026 (Audit 4)</td><td><a href="AUDIT-2026-12-03.md#audit-4--build-07a-cc2b3fd-live-version-6c00cfd6">Audit record</a></td><td>Repeat audit of build 07a, including the live site after deployment: all suites pass; 846 of 846 live files identical; 24 of 24 live engine checks. No findings.</td></tr>
           <tr><td>3 Dec 2026 (Audit 3)</td><td><a href="AUDIT-2026-12-03.md#audit-3--build-06n-334f334">Audit record</a></td><td>Repeat audit of build 06n: all suites pass, including the safety stress run at twenty-five times its size; GitHub workflow green. No findings.</td></tr>
@@ -167,7 +170,21 @@
       <ul>
         <li><strong>Never:</strong> starts maintenance, gives or changes a drug, confirms a step, acknowledges an alarm, or suppresses the HIGH depth alarm. Not used in the full demonstration, MAC plans or after guided mode ends.</li>
         <li><strong>Tests:</strong> 19 new engine tests (every GA example × 3 seeds; prompts fire 3–3½ min before the alarm; spies confirm the prompt calls nothing that acts) and a browser check with the real play loop at 60×. All 445 engine tests, 39 browser tests, 1,812 stress runs and the 10× and 25× safety stress runs pass.</li>
-        <li><strong>Limits:</strong> no clinician has reviewed the thresholds; outside guided mode there is no pause.</li>
+        <li><strong>Limits:</strong> no clinician has reviewed the thresholds; outside guided mode there is no maintenance prompt (a new HIGH alarm now stops the clock once; see below).</li>
+      </ul>
+      <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
+    </section>
+    <section class="card" id="change-2026-12-05b">
+      <h2>5 December 2026 — Run screen: side by side, clock stop on a new HIGH alarm, timeout pause</h2>
+      <p><strong>Reported:</strong> scrolling between the airway monitor and the haemodynamic monitor was difficult during induction and airway management; the simulator should pause or explain more; fentanyl and rocuronium showed "—" as their rate in maintenance.</p>
+      <ul>
+        <li><strong>Side by side (new default):</strong> airway monitor on the left, haemodynamics on the right, each column scrolling on its own; the toolbar stays on screen. Windows narrower than 1,200 px stack as before; the other views are one click away.</li>
+        <li><strong>Manual control:</strong> a new unacknowledged HIGH alarm stops the clock once, with the reason in the toolbar. Nothing is acknowledged, given or changed; Play continues.</li>
+        <li><strong>Guided mode:</strong> a transition still waiting after its time limit (for example "Start procedure" after 15 min) now pauses once and lists what is missing, instead of only a banner while the clock runs. It never confirms the time out, gives prophylaxis, titrates sedation or approves the step.</li>
+        <li><strong>Drug table:</strong> a drug given only as a bolus reads "no infusion · last bolus mm:ss". Fentanyl and rocuronium were induction boluses; the TIVA example has no maintenance opioid or relaxant top-up, which is a plan choice, not a defect.</li>
+        <li><strong>Visible-browser click-through:</strong> every example case, guided and full, was run in a visible Chromium window by clicking, without test hooks. All complete. The first pass found the MAC wait without a pause, the clock-stop message out of view, the toolbar under the site banner and a wrapping BP value; all four were fixed and re-run.</li>
+        <li><strong>Tests:</strong> 3 new engine tests and new browser checks. All 448 engine tests, 39 browser tests, lint, 1,812 stress runs, the 10× and 25× safety stress runs and 81 Python tests pass.</li>
+        <li><strong>Limits:</strong> Chromium only; HIGH alarms only; no clinician review of the layout or the pauses.</li>
       </ul>
       <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
     </section>

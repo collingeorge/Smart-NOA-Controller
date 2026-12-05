@@ -275,7 +275,20 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       assert.ok(await page.isVisible('#awv'), 'airway view shown with the anaesthesia monitor');
       assert.ok(await page.isVisible('#mon-charts'), 'anaesthesia charts shown in Both view');
       let av = await page.evaluate(() => window.__smartNoa.airwayView());
-      assert.equal(av.view, 'both'); assert.equal(av.traces.co2, 150); assert.ok(av.maxCo2 > 20, 'capnogram shows CO2 returning');
+      assert.equal(av.view, 'split'); assert.equal(av.traces.co2, 150); assert.ok(av.maxCo2 > 20, 'capnogram shows CO2 returning');
+      { // Side by side (default, 2026-12): airway column left, haemodynamics right, same row, each scrolls on its own.
+        const g = await page.evaluate(() => { const l = document.getElementById('hmi-col-airway').getBoundingClientRect(); const r = document.getElementById('hmi-col-hemo').getBoundingClientRect(); const cs = (id) => getComputedStyle(document.getElementById(id)).overflowY; return { top: Math.abs(l.top - r.top), lr: l.right <= r.left, lw: l.width, rw: r.width, lo: cs('hmi-col-airway'), ro: cs('hmi-col-hemo'), airwayLeft: !!document.querySelector('#hmi-col-airway #awv'), tilesRight: !!document.querySelector('#hmi-col-hemo #mon-charts') }; });
+        assert.ok(g.top < 2 && g.lr && g.lw > 300 && g.rw > 300, `columns side by side (${JSON.stringify(g)})`);
+        assert.ok(g.lo === 'auto' && g.ro === 'auto' && g.airwayLeft && g.tilesRight, `each column scrolls; airway left, charts right (${JSON.stringify(g)})`);
+        // Scrolled down, the toolbar stays on screen below the sticky simulation banner and Play is not covered.
+        const sticky = await page.evaluate(() => { const y = scrollY; const sp = document.getElementById('hmi-split').getBoundingClientRect(); scrollTo(0, y + sp.top + sp.height / 2 - innerHeight / 2); const bn = document.querySelector('.sim-banner').getBoundingClientRect(); const pl = document.getElementById('mon-play').getBoundingClientRect(); const hit = document.elementFromPoint(pl.left + pl.width / 2, pl.top + pl.height / 2); const out = { scrolled: scrollY > 300, bannerBottom: bn.bottom, playTop: pl.top, playOnTop: !!(hit && hit.closest('#mon-play')) }; scrollTo(0, y); return out; });
+        assert.ok(sticky.scrolled && sticky.playTop >= sticky.bannerBottom - 0.5 && sticky.playOnTop, `toolbar sticky and uncovered (${JSON.stringify(sticky)})`);
+        // Drug table: a drug given only as a bolus says so instead of "—".
+        const rows = await page.$$eval('#hmi table tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.textContent.trim())));
+        const fent = rows.find((row) => row[0] === 'Fentanyl');
+        assert.ok(fent && /^no infusion · last bolus \d\d:\d\d$/.test(fent[1]), `fentanyl rate cell: ${fent && fent[1]}`);
+        assert.ok(rows.every((row) => row.length < 2 || row[1] !== '—'), 'no bare dash in a rate cell');
+      }
       assert.match(await page.textContent('#awv-status'), /exhaled CO2 confirmed/);
       assert.equal((await page.textContent('#awv-paw')).trim(), '—', 'no pressures before ventilator settings are entered');
       await page.selectOption('#awv-mode', 'VC');
@@ -1204,14 +1217,27 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.click('[data-speed="20"]');
       await page.evaluate(() => window.__smartNoa.testClock(false));
       if (!(await lite(page)).playing) await page.click('#mon-play');
+      // Manual control (2026-12): a new unacknowledged HIGH alarm stops the clock once, with a message; nothing is
+      // acknowledged or given. map_critical is already active, so Play stops at once; Play again continues.
+      await page.waitForFunction(() => /Clock stopped — new HIGH alarm/.test(document.getElementById('mon-feedback').textContent), null, { timeout: 5000 });
+      assert.equal((await lite(page)).playing, false, 'clock stopped by the new HIGH alarm');
+      assert.ok((await simState(page)).alarms.some((a) => a.id === 'map_critical' && a.active && !a.acknowledged), 'the clock stop acknowledged nothing');
+      assert.match(await page.textContent('#mon-feedback'), /Nothing has been given or changed\. Review the patient, then press Play to continue\./);
+      // The same text in the toolbar (sticky in the side-by-side view), visible wherever the page is scrolled.
+      assert.ok(await page.isVisible('#mon-halt'), 'clock-stop line shown in the toolbar');
+      assert.match(await page.textContent('#mon-halt'), /^Clock stopped — new HIGH alarm: .*press Play to continue\.$/);
+      const keepPlaying = async () => { if (!(await lite(page)).playing) await page.click('#mon-play'); };
+      await keepPlaying();
+      assert.ok(!(await page.isVisible('#mon-halt')), 'toolbar line cleared when Play is pressed');
       const live = new Set([await msg()]);
       for (let i = 0; i < 40 && live.size < 4; i++) {
-        await page.waitForFunction(([q, prev]) => { const el = document.querySelector(q); return !el || el.closest('li').querySelector('.alarm__msg').firstChild.textContent !== prev; }, [sel, await msg()], { timeout: 10000 });
+        await keepPlaying(); // a further new HIGH alarm stops the clock once more
+        await page.waitForFunction(([q, prev]) => { const el = document.querySelector(q); return !el || !window.__smartNoa.lite().playing || el.closest('li').querySelector('.alarm__msg').firstChild.textContent !== prev; }, [sel, await msg()], { timeout: 10000 });
         assert.ok(await same(), `same element while playing at 20x (text ${live.size})`);
         live.add(await msg());
       }
       assert.ok(live.size >= 3, `text changed while playing (${[...live].join(' | ')})`);
-      assert.ok((await lite(page)).playing, 'clock still running');
+      await keepPlaying();
       await btn.click();
       assert.ok(await same(), 'still the same element after the click');
       await page.waitForFunction((q) => document.querySelector(q).disabled, sel, { timeout: 5000 });

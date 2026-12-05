@@ -2,7 +2,7 @@
 
 > Fictional-patient educational simulator. Not a medical device and not validated for clinical use. This page lists every automated and manual test that covers the simulator and its website, what each one checks, the latest results, the audit history and what remains untested. The web version is the simulator's **Testing & audit** page (`/simulator/audit`).
 
-Last updated: 5 December 2026. Latest change: guided mode's early maintenance prompt, [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md). The latest full audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
+Last updated: 5 December 2026. Latest changes: guided mode's early maintenance prompt; the side-by-side Run view, the manual clock stop on a new HIGH alarm and the guided timeout pause, with a visible-browser click-through of every example case ([AUDIT-2026-12-05.md](AUDIT-2026-12-05.md), both sections). The latest full audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
 
 ## How to verify these results yourself
 
@@ -14,8 +14,8 @@ Last updated: 5 December 2026. Latest change: guided mode's early maintenance pr
 
 | Area | What runs | Latest result |
 |---|---|---|
-| Regression (web simulator) | `node --test tests/*.test.mjs`: 445 tests in 36 suites | 445 passed, 0 failed (5 Dec 2026) |
-| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 39 tests, including WCAG 2.2 AA text-contrast checks on both airway screens | 39 passed. In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
+| Regression (web simulator) | `node --test tests/*.test.mjs`: 448 tests in 37 suites | 448 passed, 0 failed (5 Dec 2026) |
+| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 39 tests, including WCAG 2.2 AA text-contrast checks on both airway screens and (5 Dec 2026) the side-by-side Run view, its sticky toolbar and the manual clock stop on a new HIGH alarm | 39 passed (5 Dec 2026). In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
 | Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
 | Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` and `25` | Pass: at twenty-five times its size, 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 ventilation-mode limits, 100 automatic runs of 40 min with random emergencies, 45,000 airway actions |
 | Dependencies | `npm audit` (runtime and development) | 0 vulnerabilities |
@@ -66,12 +66,13 @@ Last updated: 5 December 2026. Latest change: guided mode's early maintenance pr
 | `no-regimen-05r.test.mjs` | 6 | A drug and method with no sourced regimen is refused |
 | `audit-05l.test.mjs` | 4 | 05l code audit |
 | `safety-diagrams-05r.test.mjs` | 4 | Safety-design diagrams are generated from the engine configuration |
+| `gate-timeout-pause-2026-12.test.mjs` | 3 | Guided mode: a transition still waiting after its time limit pauses once (MAC "Start procedure" × 3 seeds); the pause acts on nothing and confirms no clinician item; Resume keeps waiting; the full demonstration is unchanged |
 | `debrief-pdf.test.mjs` | 3 | Debrief PDF structure, reviewer fields, module worksheets |
 | `depth-advisory-full-2026-11.test.mjs` | 2 | Depth advisory in full automatic runs |
 | `monitor-summary.test.mjs` | 1 | Time-weighted monitor statistics |
 | `published-paths.test.mjs` | 1 | No build-machine paths in published files |
 | `syntax-check.test.mjs` | 1 | Every browser module parses |
-| **Total** | **445** | |
+| **Total** | **448** | |
 
 ### Safety tests
 
@@ -122,6 +123,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 
 | Date | Record | Summary |
 |---|---|---|
+| 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) (second section) | Run screen side by side (default); manual clock stop with a message on a new HIGH alarm; "no infusion · last bolus" rate text; guided mode pauses once when a transition waits past its time limit; every example case clicked through in a visible browser (4 defects found and fixed); 3 new tests |
 | 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) | Guided mode: early maintenance prompt (pause; Resume continues) 2 min after tube confirmation or as the induction dose wears off; never acts; HIGH depth alarm unchanged; 19 new tests |
 | 3 Dec 2026 | [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md) | Five passes. Audit 1 (build 06k): CICO before any rescue attempt now flagged; development-tool advisory fixed; seeded safety stress tests added. 06l deploy check: unreadable airway text, including an invisible guided-ventilation proposal, fixed in 06m with a contrast test. Audit 2 (build 06m): safety stress at ten times its size and a whole-site contrast scan, both clean; two CI problems fixed (a browser test failing on every push; a Python security scan that skipped every file). Audit 3 (build 06n): all suites pass, safety stress at twenty-five times its size, no findings. Audit 4 (build 07a, live): all suites pass again; 846 of 846 live files identical and 24 of 24 live engine checks; no findings |
 | 29–30 Nov 2026 | [AUDIT-2026-11-29.md](AUDIT-2026-11-29.md) | Regression, safety and penetration-style testing of the live release. 7 findings fixed, including no limit on repeated doses for 11 drugs. CI added for browser, Python and static-analysis checks |

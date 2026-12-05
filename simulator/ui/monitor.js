@@ -41,7 +41,7 @@ export function tofDepthText(count, ratio) {
 }
 
 export function newRunState() {
-  return { speed: 20, playing: false, hist: { t: [], hr: [], map: [], spo2: [], depth: [], mac: [], ce: {} }, lastSample: -Infinity, overrides: [], seenAlarms: new Set(), uiLog: [], learningComparisons: [], auto: null, autoStart: null, autoListener: null, airwayView: 'both', awTraces: newAirwayTraces() };
+  return { speed: 20, playing: false, hist: { t: [], hr: [], map: [], spo2: [], depth: [], mac: [], ce: {} }, lastSample: -Infinity, overrides: [], seenAlarms: new Set(), haltedAlarms: new Set(), uiLog: [], learningComparisons: [], auto: null, autoStart: null, autoListener: null, airwayView: 'split', awTraces: newAirwayTraces() };
 }
 
 export function renderMonitor(ctx, main) {
@@ -465,6 +465,7 @@ export function renderMonitor(ctx, main) {
       h('div', { class: 'field field--sm' }, h('label', { for: 'ad-value', class: 'label' }, 'Amount / rate'), h('span', { class: 'with-unit' }, adVal, adUnit)),
       adOverWrap, adGive, adConfirm), adInfo, adTeach);
   const fb = h('p', { class: 'feedback', id: 'mon-feedback', role: 'status' });
+  const haltLine = h('p', { class: 'hmi-halt', id: 'mon-halt', hidden: true });
   function feedback(msg, bad = false, warn = false) { fb.textContent = msg; fb.className = `feedback ${bad ? 'feedback--bad' : warn ? 'feedback--warn' : 'feedback--ok'}`; }
   const drugPanel = h('section', { class: 'hmi-panel hmi-panel--wide', 'aria-labelledby': 'mon-drugs-h' }, h('h3', { id: 'mon-drugs-h' }, 'Drugs & infusions'), drugEmpty, drugTable, adminForm);
 
@@ -576,7 +577,7 @@ export function renderMonitor(ctx, main) {
   const autoCtlRow = h('div', { class: 'btn-row', id: 'auto-ctl-row' }, autoPause, autoResume, autoTake);
   const autoPanel = h('section', { class: 'hmi-panel auto-panel', id: 'auto-panel', 'aria-labelledby': 'auto-h', 'data-auto-safe': 'auto-panel' },
     h('h3', { id: 'auto-h' }, 'Guided & automatic modes'), autoBanner,
-    h('p', { class: 'hint hint--hmi', id: 'auto-intro' }, `Use the patient and plan already entered (doses are not changed) and start the case from 00:00. Guided mode runs each phase from your plan and waits for you at every transition; the full demonstration walks the same sequence on fixed timings. Both pause for an interlock hold or a HIGH-priority alarm (never clearing or acknowledging it), never extubate unless the readiness checklist is met, and end as soon as you use any manual control. In a general anaesthetic, guided mode also pauses once if you have not started maintenance 2 min after confirming the tube, and once as the induction dose wears off (depth index rising to 55) before maintenance; it never starts maintenance for you. Every step is logged (log kind "auto").`),
+    h('p', { class: 'hint hint--hmi', id: 'auto-intro' }, `Use the patient and plan already entered (doses are not changed) and start the case from 00:00. Guided mode runs each phase from your plan and waits for you at every transition; the full demonstration walks the same sequence on fixed timings. Both pause for an interlock hold or a HIGH-priority alarm (never clearing or acknowledging it), never extubate unless the readiness checklist is met, and end as soon as you use any manual control. In a general anaesthetic, guided mode also pauses once if you have not started maintenance 2 min after confirming the tube, and once as the induction dose wears off (depth index rising to 55) before maintenance; it never starts maintenance for you. A transition still waiting after its time limit (for example "Start procedure" after 15 min) pauses guided mode once and lists what is missing; it never completes those items for you. Every step is logged (log kind "auto").`),
     autoStartRow, autoSuspendNote, autoStatus, nextGuidedAction, autoPaused, autoCtlRow, autoCountdown, decisionPrompt, autoGate, autoCk, autoUnmet, advAuto.el, depthAuto.el, autoTimingBox, autoSeq);
   const startAuto = (mode) => {
     if (sim.core && sim.core.suspended) { feedback(SUSPENDED_START_MESSAGE, true); announce(SUSPENDED_START_MESSAGE, true); render(true); return; }
@@ -735,7 +736,8 @@ export function renderMonitor(ctx, main) {
   // ---------------- airway view (same patient and clock): Anesthesia | Airway | Both. Switching views only changes
   // what is shown, so it is not manual control of the case (data-auto-safe).
   if (!run.awTraces) run.awTraces = newAirwayTraces();
-  if (!AIRWAY_VIEWS.some(([k]) => k === run.airwayView)) run.airwayView = 'both';
+  if (!AIRWAY_VIEWS.some(([k]) => k === run.airwayView)) run.airwayView = 'split';
+  if (!run.haltedAlarms) run.haltedAlarms = new Set();
   const awView = createAirwayView(sim, run.awTraces);
   const viewBtns = AIRWAY_VIEWS.map(([k, label]) => {
     const b = h('button', { type: 'button', class: 'btn btn--hmi', id: `mon-view-${k}`, dataset: { view: k }, 'aria-pressed': String(run.airwayView === k) }, label);
@@ -763,11 +765,15 @@ export function renderMonitor(ctx, main) {
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Playback' }, playBtn, stepBtns),
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Speed' }, h('span', { class: 'label' }, 'Speed'), speedBtns),
         viewGroup,
-        h('div', { class: 'hmi-toolbar__group' }, ilBadge, restartBtn)),
-      fb, susBanner, holdBanner, autoPanel, advRun.el, depthRun.el, awView.el,
-      h('div', { class: 'hmi-grid' },
-        h('div', { class: 'hmi-main' }, tileGrid, chartGrid, drugPanel),
-        h('div', { class: 'hmi-side' }, alarmPanel, ilPanel, abxPanel, phasePanel, readyPanel, airwayPanel, fluidPanel, intPanel)),
+        h('div', { class: 'hmi-toolbar__group' }, ilBadge, restartBtn),
+        haltLine),
+      fb, susBanner, holdBanner, autoPanel, advRun.el, depthRun.el,
+      h('div', { class: 'hmi-split', id: 'hmi-split' },
+        h('div', { class: 'hmi-split__col hmi-split__col--airway', id: 'hmi-col-airway' }, awView.el),
+        h('div', { class: 'hmi-split__col hmi-split__col--hemo', id: 'hmi-col-hemo' },
+          h('div', { class: 'hmi-grid' },
+            h('div', { class: 'hmi-main' }, tileGrid, chartGrid, drugPanel),
+            h('div', { class: 'hmi-side' }, alarmPanel, ilPanel, abxPanel, phasePanel, readyPanel, airwayPanel, fluidPanel, intPanel)))),
       logPanel),
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: () => ctx.go(3) }, '← Back to plan'), toDebrief));
 
@@ -783,6 +789,7 @@ export function renderMonitor(ctx, main) {
 
   // ---------------- behaviour
   function setPlaying(p, quiet = false) {
+    if (p) { haltLine.hidden = true; haltLine.textContent = ''; }
     run.playing = p; if (p) sim.play(); else sim.pause();
     playBtn.textContent = p ? '❚❚ Pause' : '▶ Play'; playBtn.setAttribute('aria-pressed', String(p));
     if (p) { lastTs = null; if (!raf) raf = requestAnimationFrame(frame); }
@@ -817,9 +824,26 @@ export function renderMonitor(ctx, main) {
         }
         const A = run.auto;
         if (A && A.state === 'running') { A.tick(); if (A.state !== 'running') break; }
+        if (haltOnNewHighAlarm()) break;
       }
     } finally { inAdvance = false; }
     if (autoDirty) render(true);
+  }
+  // Manual control (no guided/automatic mode active), real play loop only: a NEW unacknowledged HIGH alarm stops the
+  // clock so it cannot scroll past at 20x/60x (2026-12). Text and a clock stop only: nothing is acknowledged, given
+  // or changed; Play continues. A cleared alarm re-arms. Guided/automatic modes pause on HIGH alarms themselves.
+  function haltOnNewHighAlarm() {
+    for (const id of [...run.haltedAlarms]) if (!sim.state.alarms.some((a) => a.id === id && a.active)) run.haltedAlarms.delete(id);
+    if (!run.playing || run.testClock || (run.auto && run.auto.active)) return false;
+    const a = sim.state.alarms.find((x) => x.priority === 'high' && x.active && !x.acknowledged && !run.haltedAlarms.has(x.id));
+    if (!a) return false;
+    run.haltedAlarms.add(a.id);
+    setPlaying(false, true);
+    const msg = `Clock stopped — new HIGH alarm: ${a.message}. Nothing has been given or changed. Review the patient, then press Play to continue.`;
+    feedback(msg, true); announce(msg, true);
+    // Also in the toolbar (sticky in the side-by-side view), so it is on screen wherever the user has scrolled.
+    haltLine.textContent = msg; haltLine.hidden = false;
+    return true;
   }
   function frame(ts) {
     raf = null;
@@ -1000,6 +1024,15 @@ export function renderMonitor(ctx, main) {
     reconcileKeyed(alarmList, list, { key: (a) => a.id, create: alarmItem, update: updateAlarmItem, empty: () => h('li', { class: 'alarm alarm--none' }, 'No alarms.') });
   }
 
+  /** Rate cell when nothing is infusing: say so, and when the last bolus was given (from the event log). */
+  function noInfusionText(d) {
+    const log = sim.state.log;
+    for (let i = log.length - 1; i >= 0; i--) {
+      const e = log[i];
+      if (e.kind === 'dose' && e.message.startsWith(`${d.name} `) && /\bbolus\b/.test(e.message)) return `no infusion · last bolus ${fmtClock(e.tSec)}`;
+    }
+    return 'no infusion';
+  }
   function renderDrugs() {
     const S = sim.state;
     const active = lib.DRUGS.filter((d) => { const ds = S.drugs[d.id]; return ds && (ds.cumulative > 0 || ds.infusionRate > 0 || ds.ce > 1e-6); });
@@ -1025,7 +1058,7 @@ export function renderMonitor(ctx, main) {
     for (const d of active) {
       const ds = S.drugs[d.id]; const c = drugCells[d.id]; const inh = isInhaledDrug(d);
       const held = S.interlocks.heldDrugs.includes(d.id);
-      setText(c.rate, ds.infusionRate > 0 ? `${fmtNum(ds.infusionRate, 2)} ${ds.rateUnit}` : held ? '0 (HELD)' : '—');
+      setText(c.rate, ds.infusionRate > 0 ? `${fmtNum(ds.infusionRate, 2)} ${ds.rateUnit}` : held ? '0 (HELD)' : noInfusionText(d));
       setText(c.ce, inh ? `Et ${fmtNum(ds.cp, 2)} % · ${fmtNum(ds.unitConc, 2)} MAC` : `${fmtNum(ds.ce, 3)} ${d.amountUnit}/L · ${fmtNum(ds.unitConc, 2)}× ref`);
       setText(c.cum, `${fmtNum(ds.cumulative, 2)} ${ds.amountUnit}`);
       c.stop.disabled = !(ds.infusionRate > 0);

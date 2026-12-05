@@ -11,7 +11,7 @@ import { TIMING_CONFIG } from '../engine/timing.js';
 import { createVentModePanel } from './vent-mode-panel.js';
 
 const WINDOW_SEC = 15; const SPS = 10; const N = WINDOW_SEC * SPS;
-export const AIRWAY_VIEWS = Object.freeze([['anesthesia', 'Anesthesia'], ['airway', 'Airway'], ['both', 'Both']]);
+export const AIRWAY_VIEWS = Object.freeze([['anesthesia', 'Anesthesia'], ['airway', 'Airway'], ['both', 'Both (stacked)'], ['split', 'Side by side']]);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /** Rolling trace store kept on the run state so it survives re-renders of the Run screen. */

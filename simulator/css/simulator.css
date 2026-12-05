@@ -473,10 +473,22 @@ select.input { padding-right: 1.8rem; }
 #aw-status { font-weight: 600; }
 
 
-/* Airway view inside the Run screen (ui/airway-view.js): Anesthesia | Airway | Both */
+/* Airway view inside the Run screen (ui/airway-view.js): Anesthesia | Airway | Both (stacked) | Side by side */
 .hmi--view-anesthesia .aw-view { display: none; }
 .hmi--view-airway .hmi-main { display: none; }
 .hmi--view-airway .hmi-grid { grid-template-columns: minmax(0, 1fr); }
+.hmi-halt { flex-basis: 100%; margin: 0; padding: .35rem .6rem; border: 2px solid var(--al-high-hmi); border-radius: 6px; color: #fff; background: #4a1820; font-weight: 600; }
+.hmi-halt[hidden] { display: none; }
+/* Side by side (2026-12): airway monitor left, haemodynamics right; each column scrolls on its own, toolbar stays put. */
+@media (min-width: 1200px) {
+  .hmi--view-split .hmi-toolbar { position: sticky; top: 2.4rem; z-index: 5; /* below the sticky .sim-banner (one line at >= 1200 px) */ background: var(--hmi-bg); }
+  .hmi--view-split .hmi-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: .8rem; align-items: start; }
+  .hmi--view-split .hmi-split__col { max-height: calc(100vh - 5rem); overflow-y: auto; overscroll-behavior: contain; padding-right: .3rem; }
+  .hmi--view-split .hmi-grid { grid-template-columns: minmax(0, 1fr); }
+  .hmi--view-split .aw-view { margin-top: .6rem; }
+  .hmi--view-split .aw-view__grid { grid-template-columns: minmax(0, 1fr); }
+  .hmi--view-split .tile__value { font-size: clamp(1.6rem, 1.45vw, 2.3rem); white-space: nowrap; }
+}
 .aw-view { margin-top: .6rem; }
 .aw-view__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
 .aw-view__grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: .8rem; }

@@ -65,7 +65,7 @@ function restartSim() {
   const p = getPatient();
   store.sim = createSimulation({ patient: p, plan: exportPlan(store.plan), seed: store.seed, interlocks: store.interlocks, library: lib });
   store.simKey = simKey();
-  store.run = { ...newRunState(), testClock: !!(store.run && store.run.testClock), airwayView: (store.run && store.run.airwayView) || 'both' };
+  store.run = { ...newRunState(), testClock: !!(store.run && store.run.testClock), airwayView: (store.run && store.run.airwayView) || 'split' };
   return store.sim;
 }
 function ensureSim() { if (!store.sim || store.simKey !== simKey()) restartSim(); return store.sim; }
