@@ -10,13 +10,14 @@ import { convertAmount, parseDoseUnit, parseRateUnit, rateToAmountPerMin, roundS
 // `when` expressions
 //   OR with '|', AND with '&' (or ','), NOT with leading '!'.
 //   Atoms: condition:<id> allergy:<id> medication:<id> flag:<flag> sex:<male|female>
-//          <field><op><number> for field in egfr|age|asa|bmi|weight (op: < <= > >= = == !=)
+//          <field><op><number> for field in egfr|age|asa|bmi|weight|ibwpct (op: < <= > >= = == !=);
+//          ibwpct = total body weight as a percentage of ideal body weight (e.g. ibwpct>130 = more than 30% over IBW)
 //          a bare word = a derived flag (e.g. 'elderly'), or 'emergency'.
 //          runtime:<rule> or any atom mentioning 'tof' = runtime rule, evaluated by the
 //          simulation (false at planning time).
 // ---------------------------------------------------------------------------
 
-const FIELD = { egfr: (p) => p.egfr, age: (p) => p.ageYears, ageyears: (p) => p.ageYears, asa: (p) => p.asa, bmi: (p) => p.bmi, weight: (p) => p.weightKg, weightkg: (p) => p.weightKg };
+const FIELD = { egfr: (p) => p.egfr, age: (p) => p.ageYears, ageyears: (p) => p.ageYears, asa: (p) => p.asa, bmi: (p) => p.bmi, weight: (p) => p.weightKg, weightkg: (p) => p.weightKg, ibwpct: (p) => (p.ibwKg > 0 ? (100 * p.weightKg) / p.ibwKg : NaN) };
 const OPS = { '<': (a, b) => a < b, '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b, '=': (a, b) => a === b, '==': (a, b) => a === b, '!=': (a, b) => a !== b };
 
 export function isRuntimeAtom(atom) { return /^runtime:/i.test(atom) || /tof/i.test(atom); }

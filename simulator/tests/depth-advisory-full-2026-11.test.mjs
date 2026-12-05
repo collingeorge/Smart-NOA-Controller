@@ -18,8 +18,11 @@ if (REAL) {
     // The tube-confirmation gate changed the timing of the TIVA example. 2026-12 realism review: the TIVA example
     // gained midazolam premedication, dexamethasone, lidocaine pretreatment and a fentanyl increment; with the
     // midazolam the index now dips below the GA band in 5 of 20 seeds (0 before), and the card is shown each time.
+    // 2026-12: the propofol–remifentanil TIVA example (propofol 100 mcg/kg/min + remifentanil 0.25 mcg/kg/min, label
+    // defaults) dips below the band in 9 of 20 seeds: the label synergy statement (propofol may need reducing by up
+    // to 75% [S57]) is the teaching point; the card asks the clinician to lighten the anaesthetic.
     const expected = { ga_healthy: [20, 20], ga_elderly_cad_ckd: [20, 20], tiva_mh: [5, 5], mac_obese_osa: [0, 0],
-      prophylaxis_allergy: [20, 20], difficult_airway_osa: [0, 0] };
+      prophylaxis_allergy: [20, 20], difficult_airway_osa: [0, 0], tiva_remi: [9, 9] };
     const got = {}; let refreshes = 0; let ended = 0;
     for (const tpl of EXAMPLE_PLANS) {
       let runs = 0; let cards = 0;

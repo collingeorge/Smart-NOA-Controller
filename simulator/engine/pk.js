@@ -32,6 +32,25 @@
 //    PD model is NOT used — the depth index stays the illustrative PD in pd.js, driven by
 //    Ce normalised to the peak Ce of a 2 mg/kg bolus in the Eleveld reference individual.
 //
+// 1c) MINTO remifentanil (pkModel:'minto', added 2026-12). PUBLISHED population PK model:
+//    Minto CF, Schnider TW, Egan TD, et al. Influence of age and gender on the pharmacokinetics and
+//    pharmacodynamics of remifentanil. I. Model development. Anesthesiology 1997;86(1):10-23
+//    (PMID 9009935). Library source id: see data/drugs.js remifentanil.pkModelInfo.
+//    Three compartments, covariates age (y) and lean body mass (James formula, as in the paper):
+//      V1 = 5.1 − 0.0201(age−40) + 0.072(LBM−55)   V2 = 9.82 − 0.0811(age−40) + 0.108(LBM−55)   V3 = 5.42 L
+//      CL = 2.6 − 0.0162(age−40) + 0.0191(LBM−55)  Q2 = 2.05 − 0.0301(age−40)  Q3 = 0.076 − 0.00113(age−40) L/min
+//      ke0 = 0.595 − 0.007(age−40) min⁻¹
+//      LBM (James): male 1.1·TBW − 128·(TBW/height)², female 1.07·TBW − 148·(TBW/height)² (kg, cm).
+//    Values and equations agree across three independent open-source implementations: CRAN `tci`
+//    (R/poppk_mods.R pkmod_minto), PyPI `python-anesthesia-simulator` 1.0.0 (pk_models.py 'Minto') and
+//    vitaldb/tivatci. The primary paper could not be opened from this build environment.
+//    Known limitation: the James formula falls at high BMI (above about 43 kg/m² in men and 36 kg/m² in
+//    women) and turns negative within the simulator's patient limits. SIMULATOR CONVENTION: above the weight
+//    at which James LBM peaks, the peak LBM is used (jamesLbmCapped); LBM is still underestimated in severe
+//    obesity. Minto's subjects were 20–85 y and 45–106 kg. The Minto PD (EEG) model is NOT used: the depth index stays the illustrative
+//    PD in pd.js (opioid profile), driven by Ce normalised to the steady-state Ce of the label
+//    maintenance rate (0.25 mcg/kg/min) in the Minto reference individual (40 y, LBM 55 kg, 70 kg).
+//
 // 2) CALIBRATED (pkModel:'calibrated'): an ILLUSTRATIVE 2-compartment model with
 //    an effect site. Constants are FITTED, not published: for a unit IV bolus the
 //    closed-form effect-site curve Ce(t) is computed and (ke0, k10+k12, k10/(k10+k12))
@@ -103,6 +122,47 @@ export function eleveldPropofol(cov) {
   const q3 = T[6] * Math.pow(v3 / T[3], 0.75) * (fQ3mat / fQ3matRef);
   const ke0 = (cov.venous ? ELEVELD_2018.PD.ke0Venous : ELEVELD_2018.PD.ke0Arterial) * Math.pow(wgt / 70, -0.25);
   return { v1, v2, v3, cl, q2, q3, ke0, ffm, k10: cl / v1, k12: q2 / v1, k21: q2 / v2, k13: q3 / v1, k31: q3 / v3, opioids: !!cov.opioids, venous: !!cov.venous };
+}
+
+// Minto 1997 remifentanil (see header 1c). Reference individual = the centring values of the covariate model.
+export const MINTO_1997 = Object.freeze({
+  V1: Object.freeze([5.1, -0.0201, 0.072]), V2: Object.freeze([9.82, -0.0811, 0.108]), V3: 5.42,
+  CL: Object.freeze([2.6, -0.0162, 0.0191]), Q2: Object.freeze([2.05, -0.0301]), Q3: Object.freeze([0.076, -0.00113]),
+  KE0: Object.freeze([0.595, -0.007]),
+  REF: Object.freeze({ ageYears: 40, lbmKg: 55, weightKg: 70 }),
+});
+
+/** James 1976 lean body mass (kg) as used by Minto 1997 (weight kg, height cm). */
+export function jamesLbm(sex, weightKg, heightCm) {
+  const r = weightKg / heightCm;
+  return sex === 'female' ? 1.07 * weightKg - 148 * r * r : 1.1 * weightKg - 128 * r * r;
+}
+/**
+ * SIMULATOR CONVENTION (not part of Minto 1997): the James formula reaches a maximum and then falls as weight rises
+ * (it turns negative within the simulator's patient limits). Above the weight of that maximum (male 1.1·H²/256,
+ * female 1.07·H²/296, H in cm) the maximum LBM is used, so LBM never falls with weight. Below it the formula is unchanged.
+ */
+export function jamesLbmCapped(sex, weightKg, heightCm) {
+  const wPeak = sex === 'female' ? (1.07 * heightCm * heightCm) / 296 : (1.1 * heightCm * heightCm) / 256;
+  return { lbmKg: jamesLbm(sex, Math.min(weightKg, wPeak), heightCm), capped: weightKg > wPeak, peakWeightKg: wPeak };
+}
+
+/**
+ * Minto 1997 remifentanil PK for one individual. cov: { ageYears, lbmKg } or { ageYears, weightKg, heightCm, sex }.
+ * Returns volumes (L), clearances (L/min), ke0 (1/min) and micro-constants (1/min). Throws if a parameter is not positive.
+ */
+export function mintoRemifentanil(cov) {
+  const M = MINTO_1997;
+  const age = cov.ageYears;
+  const jc = isFiniteNumber(cov.lbmKg) ? null : jamesLbmCapped(cov.sex, cov.weightKg, cov.heightCm);
+  const lbm = jc ? jc.lbmKg : cov.lbmKg;
+  if (!isFiniteNumber(age) || age <= 0 || !isFiniteNumber(lbm) || lbm <= 0) throw new Error('Minto covariates must be positive (age, lean body mass)');
+  const a = age - 40, l = lbm - 55;
+  const v1 = M.V1[0] + M.V1[1] * a + M.V1[2] * l, v2 = M.V2[0] + M.V2[1] * a + M.V2[2] * l, v3 = M.V3;
+  const cl = M.CL[0] + M.CL[1] * a + M.CL[2] * l, q2 = M.Q2[0] + M.Q2[1] * a, q3 = M.Q3[0] + M.Q3[1] * a;
+  const ke0 = M.KE0[0] + M.KE0[1] * a;
+  for (const [k, v] of Object.entries({ v1, v2, cl, q2, q3, ke0 })) if (!(v > 0)) throw new Error(`Minto parameter ${k} is not positive for these covariates`);
+  return { v1, v2, v3, cl, q2, q3, ke0, lbm, lbmCapped: !!(jc && jc.capped), k10: cl / v1, k12: q2 / v1, k21: q2 / v2, k13: q3 / v1, k31: q3 / v3 };
 }
 
 // ILLUSTRATIVE (author-estimate) PK constants for drugs whose label timing is not stated but
@@ -375,6 +435,11 @@ function buildCompartment(drug, weightKg, opts = {}) {
     const e = eleveldPropofol(cov);
     return { type: 'eleveld', params: { ...e, covariates: { ...cov } }, model: new CompartmentModel({ v1L: e.v1, k10: e.k10, k12: e.k12, k21: e.k21, k13: e.k13, k31: e.k31, ke0: e.ke0 }), provenance: `Eleveld 2018 published population PK (arterial; concomitant-opioid switch ${e.opioids ? 'ON' : 'OFF'}); ke0 Eleveld Table 3 arterial. Implementation verification only (reproduces published reference values); not validation of the simulator.` };
   }
+  if (drug.pkModel === 'minto') {
+    const cov = opts.covariates || { ...MINTO_1997.REF };
+    const m = mintoRemifentanil(cov);
+    return { type: 'minto', params: { ...m, covariates: { ...cov } }, model: new CompartmentModel({ v1L: m.v1, k10: m.k10, k12: m.k12, k21: m.k21, k13: m.k13, k31: m.k31, ke0: m.ke0 }), provenance: 'Minto 1997 published population PK (age, James lean body mass); ke0 Minto 1997. Implementation verification only (reproduces published reference values); not validation of the simulator.' };
+  }
   if (drug.pkModel === 'marsh') {
     const m = MARSH_1991;
     return { type: 'marsh', params: m, model: new CompartmentModel({ v1L: m.v1PerKg * weightKg, k10: m.k10, k12: m.k12, k21: m.k21, k13: m.k13, k31: m.k31, ke0: m.ke0 }), provenance: 'Marsh 1991 (as reproduced for Diprifusor; ke0 0.26 is the Diprifusor value; transcription unverified)' };
@@ -396,7 +461,7 @@ export function referenceConcentration(drug, prefs = []) {
       const amt = regimenDefaultAmount(drug, rr.reg, REFERENCE_WEIGHT_KG);
       if (amt > 0) {
         if (b.type === 'calibrated') value = (amt / b.model.v1L) * b.params.metrics.peakValue;
-        // 'marsh' / 'eleveld': numerical peak (Eleveld: reference individual, no concomitant drugs)
+        // 'marsh' / 'eleveld' / 'minto': numerical peak (Eleveld: reference individual, no concomitant drugs)
         else { b.model.bolus(amt); let peak = 0; for (let i = 0; i < 40 * 60; i++) { b.model.step(1 / 60); peak = Math.max(peak, b.model.ce); } value = peak; }
         basis = `peak Ce after default ${rr.key} bolus (70 kg reference)`;
       }
@@ -431,9 +496,12 @@ export function createPkModel(drug, patient, opts = {}) {
   }
   // Calibrated models scale V1 on the weight scalar the drug is dosed on (opts.volumeWeightKg),
   // so a sourced per-kg dose gives comparable normalised exposure; Marsh uses TBW as published;
-  // Eleveld uses the patient's own covariates (age, TBW, height, sex, concomitant opioid).
-  const covariates = drug.pkModel === 'eleveld' ? { ageYears: patient.ageYears, weightKg: patient.weightKg, heightCm: patient.heightCm, sex: patient.sex === 'female' ? 'female' : 'male', opioids: !!opts.concomitantOpioid } : null;
-  const b = buildCompartment(drug, (drug.pkModel === 'marsh' || drug.pkModel === 'eleveld') ? patient.weightKg : (opts.volumeWeightKg || patient.weightKg), { covariates });
+  // Eleveld uses the patient's own covariates (age, TBW, height, sex, concomitant opioid);
+  // Minto uses age and James lean body mass (from TBW, height, sex).
+  const sex = patient.sex === 'female' ? 'female' : 'male';
+  const covariates = drug.pkModel === 'eleveld' ? { ageYears: patient.ageYears, weightKg: patient.weightKg, heightCm: patient.heightCm, sex, opioids: !!opts.concomitantOpioid }
+    : drug.pkModel === 'minto' ? { ageYears: patient.ageYears, weightKg: patient.weightKg, heightCm: patient.heightCm, sex } : null;
+  const b = buildCompartment(drug, ['marsh', 'eleveld', 'minto'].includes(drug.pkModel) ? patient.weightKg : (opts.volumeWeightKg || patient.weightKg), { covariates });
   if (opts.k10Mult && opts.k10Mult !== 1) b.model.k10 *= opts.k10Mult;
   return { ...b, ref: referenceConcentration(drug, opts.refPrefs || []) };
 }

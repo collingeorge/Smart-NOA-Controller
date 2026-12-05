@@ -65,6 +65,9 @@ export const TIMING_CONFIG = Object.freeze({
   GLYCOPYRROLATE_RESCUE_REPEAT_MIN_SEC: e(120, 's',
     'No repeat glycopyrrolate IV bolus within 120 s of the previous one outside emergence: label — intraoperative 0.1 mg IV, repeated as needed at 2–3 minute intervals [S8]; the lower bound is used. Not applied in emergence, where glycopyrrolate is given with neostigmine (0.2 mg per 1 mg, same label).',
     'fda_label', ['S8']),
+  REMIFENTANIL_REPEAT_MIN_SEC: e(120, 's',
+    'No repeat remifentanil IV bolus within 120 s of the previous one: label — in response to light anaesthesia or transient episodes of intense surgical stress, supplemental bolus doses of 1 mcg/kg may be administered every 2 to 5 minutes [S57]; the lower bound is used. The initial dose at induction counts as the previous bolus.',
+    'fda_label', ['S57']),
   EPINEPHRINE_IM_REPEAT_MIN_SEC: e(300, 's',
     'No repeat intramuscular/subcutaneous epinephrine injection within 5 min of the previous IM/SC injection: label — anaphylaxis 0.3–0.5 mg IM or SC, repeated every 5 to 10 minutes as necessary [S40]; the lower bound is used. IV boluses (guideline titration, "titrated to effect" [S44, S45]) have no stated interval and are not gated.',
     'fda_label', ['S40']),
@@ -133,6 +136,9 @@ export function loadingPairs(steps) {
     const same = cands.filter((b) => b.phase === inf.phase);
     const load = same.length ? same.reduce((a, b) => (bolusEnd(b) > bolusEnd(a) ? b : a)) : cands[cands.length - 1];
     if (!load) return;
+    // A later-phase infusion of a drug whose loading dose already has its own infusion in the loading's phase is a
+    // rate change of that infusion (e.g. remifentanil induction → maintenance rate), not a loading → maintenance pair.
+    if (load.phase !== inf.phase && steps.some((x) => x !== inf && x.kind === 'infusion' && x.drugId === inf.drugId && x.phase === load.phase)) return;
     const samePhase = load.phase === inf.phase;
     out.push({ loading: load, infusion: inf, samePhase, anchored: inf.afterLoadingOf === inf.drugId, overlapSec: samePhase ? bolusEnd(load) - (inf.atSec || 0) : null });
   });
@@ -182,7 +188,9 @@ export function validatePlanTiming(plan, library = null) {
   }
   // 3. opioid → hypnotic
   const ind = ph('induction');
-  const opi = ind.filter((s) => isDrugBolus(s) && cls(lib, s.drugId) === 'opioid');
+  // Remifentanil is excluded: its label gives an induction infusion together with the hypnotic (blood-brain
+  // equilibration half-time 1 ± 1 min [S57]); the 3-min lead is a fentanyl convention.
+  const opi = ind.filter((s) => isDrugBolus(s) && cls(lib, s.drugId) === 'opioid' && s.drugId !== 'remifentanil');
   const hyp = ind.filter((s) => isHypnoticInduction(lib, s));
   const firstBy = (arr) => arr.reduce((a, b) => ((b.atSec || 0) < (a.atSec || 0) ? b : a), arr[0]);
   if (opi.length && hyp.length) {
@@ -191,6 +199,11 @@ export function validatePlanTiming(plan, library = null) {
       ? `${name(lib, o.drugId)} at induction +${fmt(o.atSec || 0)}, ${name(lib, hy.drugId)} at +${fmt(hy.atSec || 0)}: ${fmt(gap)} apart (≥ ${fmt(lead)}).`
       : `${name(lib, hy.drugId)} is only ${fmt(gap)} after ${name(lib, o.drugId)} (convention ≥ ${fmt(lead)}): the opioid will not have approached its peak effect by laryngoscopy (label: maximal effect may not be noted for several minutes [S13]).`,
     ['S13'], prov('OPIOID_LEAD_SEC')));
+  } else if (!opi.length && hyp.length && ind.some((s) => s.drugId === 'remifentanil' && s.kind !== 'stop')) {
+    const r = firstBy(ind.filter((s) => s.drugId === 'remifentanil' && s.kind !== 'stop')); const hy = firstBy(hyp); const ok = (r.atSec || 0) <= (hy.atSec || 0);
+    out.push(check('opioid_hypnotic', 'Opioid → hypnotic', ok ? 'pass' : 'warn', ok
+      ? `Remifentanil from induction +${fmt(r.atSec || 0)}, ${name(lib, hy.drugId)} at +${fmt(hy.atSec || 0)}: remifentanil is given with the hypnotic (label: induction infusion with a hypnotic or volatile agent; blood-brain equilibration half-time 1 ± 1 min [S57]). The 3-min fentanyl lead does not apply.`
+      : `Remifentanil starts at +${fmt(r.atSec || 0)}, after ${name(lib, hy.drugId)} at +${fmt(hy.atSec || 0)}: the label gives remifentanil for induction together with the hypnotic [S57].`, ['S57'], 'fda_label'));
   } else out.push(check('opioid_hypnotic', 'Opioid → hypnotic', 'info', opi.length ? 'No hypnotic induction bolus in the plan.' : 'No opioid bolus at induction (opioid-free or not planned).', [], prov('OPIOID_LEAD_SEC')));
   // 4. lidocaine pretreatment immediately before propofol
   const pre = ind.filter((s) => s.drugId === 'lidocaine' && s.regimenKey === 'pretreatment');
@@ -260,6 +273,39 @@ export function validatePlanTiming(plan, library = null) {
       ? `${name(lib, s.drugId)} stops ${fmt(s.beforeEndSec)} before the planned end of surgery (automatic demonstration: at planned end − ${fmt(s.beforeEndSec)}; guided/manual: when End surgery is pressed, if not earlier; never later than the start of emergence).`
       : `${name(lib, s.drugId)} stop before the end of surgery, but no ${name(lib, s.drugId)} infusion is planned.`, s.drugId === 'dexmedetomidine' ? [] : [], CONVENTION));
   }
+  // 11. remifentanil (ULTIVA label [S57])
+  out.push(...remifentanilPlanChecks(steps, lib));
+  return out;
+}
+
+// Remifentanil label statements used by the plan and live checks [S57]. Not timing values: recorded here with the checks.
+export const REMIFENTANIL_LABEL = Object.freeze({
+  AWARENESS_PROPOFOL_MAX_MCG_KG_MIN: 75, AWARENESS_AGE_BELOW: 55,
+  text: Object.freeze({
+    awareness: 'intraoperative awareness has been reported in patients under 55 years of age when remifentanil was given with propofol infusion rates of ≤ 75 mcg/kg/min',
+    offset: 'no residual analgesic activity within 5 to 10 min after discontinuation; when postoperative pain is anticipated, alternative analgesics should be given before remifentanil is discontinued',
+  }),
+  sources: Object.freeze(['S57']),
+});
+const isRemiInfusion = (s) => s.drugId === 'remifentanil' && s.kind === 'infusion' && !(s.rate === 0);
+const POST_REMI_ANALGESIC_CLS = ['opioid', 'nsaid', 'analgesic'];
+const phaseIndex = (p) => ['premed', 'induction', 'sedation', 'maintenance', 'emergence'].indexOf(p);
+
+/** Plan checks for remifentanil: alternative analgesia before it stops; the propofol-rate awareness statement. */
+export function remifentanilPlanChecks(steps, library = null) {
+  const lib = resolveLibrary(library); const out = []; const L = REMIFENTANIL_LABEL;
+  if (!steps.some(isRemiInfusion)) return out;
+  const stop = steps.find((s) => s.kind === 'stop' && s.drugId === 'remifentanil');
+  if (stop) {
+    const before = (s) => phaseIndex(s.phase) < phaseIndex(stop.phase) || (s.phase === stop.phase && (s.atSec || 0) <= (stop.atSec || 0) && steps.indexOf(s) < steps.indexOf(stop));
+    const alt = steps.filter((s) => s.drugId !== 'remifentanil' && s.kind !== 'stop' && POST_REMI_ANALGESIC_CLS.includes(cls(lib, s.drugId)) && ['maintenance', 'emergence'].includes(s.phase) && before(s));
+    out.push(check('remifentanil_offset', 'Remifentanil: analgesia before it stops', alt.length ? 'pass' : 'warn', alt.length
+      ? `${alt.map((s) => name(lib, s.drugId)).join(', ')} planned before remifentanil stops (${stop.phase} +${fmt(stop.atSec || 0)}). Label: ${L.text.offset}.`
+      : `No longer-acting analgesic is planned in maintenance or emergence before remifentanil stops (${stop.phase} +${fmt(stop.atSec || 0)}). Label: ${L.text.offset}.`, [...L.sources], 'fda_label'));
+  } else out.push(check('remifentanil_offset', 'Remifentanil: analgesia before it stops', 'warn', `Remifentanil infusion planned without a stop step. Label: ${L.text.offset}.`, [...L.sources], 'fda_label'));
+  const prop = steps.filter((s) => s.drugId === 'propofol' && s.kind === 'infusion' && s.rateUnit === 'mcg/kg/min' && isNum(s.rate) && s.rate > 0);
+  const low = prop.filter((s) => s.rate <= L.AWARENESS_PROPOFOL_MAX_MCG_KG_MIN);
+  if (low.length) out.push(check('remifentanil_awareness', 'Remifentanil with low-rate propofol', 'warn', `Propofol infusion ${low.map((s) => `${s.rate} mcg/kg/min`).join(', ')} with remifentanil. Label: ${L.text.awareness}. Check the patient's age and the depth of anaesthesia.`, [...L.sources], 'fda_label'));
   return out;
 }
 
@@ -281,6 +327,7 @@ export function premedStatus(sim) {
 export const LABEL_REPEAT_INTERVALS = Object.freeze([
   { key: 'PHENYLEPHRINE_REPEAT_MIN_SEC', drugId: 'phenylephrine', name: 'phenylephrine', routes: ['IV'], labelText: 'additional boluses every 1–2 min as needed' },
   { key: 'GLYCOPYRROLATE_RESCUE_REPEAT_MIN_SEC', drugId: 'glycopyrrolate', name: 'glycopyrrolate', routes: ['IV'], exceptPhases: ['emergence'], labelText: 'intraoperative 0.1 mg IV repeated as needed at 2–3 min intervals' },
+  { key: 'REMIFENTANIL_REPEAT_MIN_SEC', drugId: 'remifentanil', name: 'remifentanil', routes: ['IV'], labelText: 'supplemental 1 mcg/kg boluses every 2 to 5 min' },
   { key: 'EPINEPHRINE_IM_REPEAT_MIN_SEC', drugId: 'epinephrine', name: 'epinephrine', routes: ['IM', 'SC'], labelText: 'IM/SC repeated every 5 to 10 min as necessary' },
 ].map((x) => Object.freeze({ ...x, routes: Object.freeze(x.routes), ...(x.exceptPhases ? { exceptPhases: Object.freeze(x.exceptPhases) } : {}), minSec: TIMING_CONFIG[x.key].value, sourceIds: TIMING_CONFIG[x.key].sourceIds })));
 
@@ -381,7 +428,7 @@ export function liveTimingChecks(sim) {
     out.push(check('loading_maintenance', 'Loading → maintenance', inf.tSec >= end - 1e-9 ? 'pass' : 'warn', inf.tSec >= end - 1e-9 ? `${name(lib, inf.drugId)} maintenance started at ${fmt(inf.tSec)}, after the loading dose ended (${fmt(end)}).` : `${name(lib, inf.drugId)} maintenance started at ${fmt(inf.tSec)} while the loading dose was still running (until ${fmt(end)}).`, src('LOADING_THEN_MAINTENANCE'), 'fda_label'));
   }
   // 3. opioid → hypnotic, 4. pretreatment, 5. NMB after hypnotic
-  const op = first((d) => d.phase === 'induction' && d.kind === 'bolus' && cls(lib, d.drugId) === 'opioid');
+  const op = first((d) => d.phase === 'induction' && d.kind === 'bolus' && cls(lib, d.drugId) === 'opioid' && d.drugId !== 'remifentanil');
   const hy = first((d) => d.phase === 'induction' && d.kind === 'bolus' && d.regimenKey === 'induction' && ['hypnotic', 'nmda'].includes(cls(lib, d.drugId)));
   if (op && hy) { const g = hy.tSec - op.tSec; out.push(check('opioid_hypnotic', 'Opioid → hypnotic', g >= cfgv('OPIOID_LEAD_SEC') - TOL ? 'pass' : 'warn', `${name(lib, hy.drugId)} ${fmt(g)} after ${name(lib, op.drugId)} (convention ≥ ${fmt(cfgv('OPIOID_LEAD_SEC'))}; label: maximal effect after several minutes [S13]).`, ['S13'], CONVENTION)); }
   const pre = first((d) => d.drugId === 'lidocaine' && d.regimenKey === 'pretreatment');
@@ -415,10 +462,32 @@ export function liveTimingChecks(sim) {
     const end = sim.stim.surgeryEndAt;
     out.push(check('stop_before_end', `Stop before end of surgery (${name(lib, s.drugId)})`, end === null || ex.tSec <= end + 1e-9 ? 'pass' : 'warn', `${name(lib, s.drugId)} stopped at ${fmt(ex.tSec)}${end !== null ? ` (end of surgery ${fmt(end)}, ${fmt(end - ex.tSec)} before)` : ''}.`, [], CONVENTION));
   }
+  // 10b. remifentanil (ULTIVA label [S57])
+  out.push(...remifentanilLiveChecks(sim));
   // 11. depth band during surgery
   if (sim.plan.mode !== 'MAC' && sim.stats && isNum(sim.stats.depthOutOfBandSec) && sim.stim.surgeryStartAt !== null) {
     const [lo, hi] = cfgv('GA_DEPTH_BAND');
     out.push(check('depth_band', 'Processed-EEG index in GA band', sim.stats.depthOutOfBandSec > 0 ? 'warn' : 'pass', `Time outside ${lo}–${hi} during GA maintenance with the airway secured: ${fmt(sim.stats.depthOutOfBandSec)} (simulated index; illustrative).`, src('GA_DEPTH_BAND'), prov('GA_DEPTH_BAND')));
+  }
+  return out;
+}
+
+/** Live remifentanil checks: awareness statement (age < 55, propofol ≤ 75 mcg/kg/min) and analgesia before it stopped. */
+export function remifentanilLiveChecks(sim) {
+  const out = []; const L = REMIFENTANIL_LABEL; const lib = sim.lib; const log = sim.doseLog || [];
+  const remi = sim.state.drugs.remifentanil; const prop = sim.state.drugs.propofol;
+  if (!remi || !log.some((d) => d.drugId === 'remifentanil')) return out;
+  const remiOn = remi.infusionRate > 0;
+  if (remiOn && prop && prop.infusionRate > 0 && prop.rateUnit === 'mcg/kg/min' && prop.infusionRate <= L.AWARENESS_PROPOFOL_MAX_MCG_KG_MIN && sim.patient.ageYears < L.AWARENESS_AGE_BELOW) {
+    out.push(check('remifentanil_awareness', 'Remifentanil with low-rate propofol', 'warn', `Propofol ${prop.infusionRate} mcg/kg/min with remifentanil running in a ${sim.patient.ageYears}-year-old. Label: ${L.text.awareness}.`, [...L.sources], 'fda_label'));
+  }
+  const stopped = !remiOn && log.some((d) => d.drugId === 'remifentanil' && d.kind === 'infusion' && d.rate > 0);
+  if (stopped) {
+    const lastOn = [...log].reverse().find((d) => d.drugId === 'remifentanil' && d.kind === 'infusion' && d.rate > 0);
+    const alt = log.some((d) => d.drugId !== 'remifentanil' && POST_REMI_ANALGESIC_CLS.includes(cls(lib, d.drugId)) && lastOn && d.tSec >= (sim.phaseStart.maintenance ?? lastOn.tSec));
+    out.push(check('remifentanil_offset', 'Remifentanil: analgesia before it stops', alt ? 'pass' : 'warn', alt
+      ? `Remifentanil stopped; a longer-acting analgesic was given during maintenance or emergence. Label: ${L.text.offset}.`
+      : `Remifentanil stopped without a longer-acting analgesic given during maintenance or emergence. Label: ${L.text.offset}.`, [...L.sources], 'fda_label'));
   }
   return out;
 }

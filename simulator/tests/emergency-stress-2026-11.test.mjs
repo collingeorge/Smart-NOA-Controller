@@ -55,7 +55,7 @@ test('ES1 label repeat intervals of rescue boluses: sourced; a clinician-entered
     assert.equal(r.minSec, x.value);
   }
   assert.equal(TIMING_CONFIG.PHENYLEPHRINE_REPEAT_MIN_SEC.value, RESCUE_CONFIG.PHENYLEPHRINE_REPEAT_MIN_SEC.value, 'same label value as the advisory');
-  assert.deepEqual(LABEL_REPEAT_INTERVALS.map((r) => [r.drugId, r.minSec]), [['phenylephrine', 60], ['glycopyrrolate', 120], ['epinephrine', 300]]);
+  assert.deepEqual(LABEL_REPEAT_INTERVALS.map((r) => [r.drugId, r.minSec]), [['phenylephrine', 60], ['glycopyrrolate', 120], ['remifentanil', 120], ['epinephrine', 300]]);
   const p = derivePatient(basePatient(), { library: REAL });
   const dose = (key, id) => { const r = recommend(p, key, id, REAL); return { drugId: id, kind: 'bolus', amount: r.dose.value, amountUnit: r.dose.unit, ...(r.route ? { route: r.route } : {}) }; };
   for (const [key, id, gap] of [['rescue', 'phenylephrine', 60], ['rescue', 'glycopyrrolate', 120], ['rescue', 'epinephrine', 300]]) {
@@ -229,7 +229,7 @@ test('ES8 simulator teaching ceilings (owner decision): convention provenance; r
   const { createAutoRunner, CLINICIAN_ACTIONS } = await import('../engine/autorun.js');
   assert.deepEqual(TEACHING_GUARDS.map((g) => [g.key, g.value, g.unit]), [['epinephrine_iv', 0.5, 'mg'], ['glycopyrrolate', 1, 'mg'], ['crystalloid', 30, 'mL/kg TBW'],
     // repeat-dose guards (29 Nov 2026): factor x the largest single dose for the patient
-    ...[['propofol', 2], ['etomidate', 2], ['ketamine', 2], ['dexmedetomidine', 2], ['midazolam', 2], ['fentanyl', 2], ['rocuronium', 2], ['succinylcholine', 2], ['dexamethasone', 1], ['ondansetron', 1], ['naloxone', 10]].map(([k, v]) => [k, v, '× largest single dose'])]);
+    ...[['propofol', 2], ['etomidate', 2], ['ketamine', 2], ['dexmedetomidine', 2], ['midazolam', 2], ['fentanyl', 2], ['remifentanil', 3], ['rocuronium', 2], ['succinylcholine', 2], ['dexamethasone', 1], ['ondansetron', 1], ['naloxone', 10]].map(([k, v]) => [k, v, '× largest single dose'])]);
   for (const [k, x] of Object.entries(TEACHING_CEILINGS)) { assert.equal(x.provenance, 'simulator_convention', k); assert.equal(x.sourceIds.length, 0, k); assert.ok(/not a clinical limit|Simulator convention/.test(x.rationale), k); }
   // no label/guideline cumulative maximum exists in the library for these agents (otherwise it must be used instead)
   for (const id of ['glycopyrrolate']) assert.equal(REAL.DRUGS.find((d) => d.id === id).ceiling, null, id);

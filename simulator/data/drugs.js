@@ -570,6 +570,24 @@ export const SOURCES = {
     supports: 'Supplemental oxygen before initiating and throughout difficult-airway management, including extubation (wording seen in secondary reproductions: "administer supplemental oxygen before initiating management of the difficult airway, and continue to deliver supplemental oxygen whenever feasible"). No preoxygenation duration or end-tidal target was found.',
     verifiedVia: 'WebSearch records (2026-11-05, timing cross-check) of the PubMed record 34762729 (citation, DOI), the APSF update article and two secondary summaries reproducing the oxygen recommendation. Guideline full text not opened (egress proxy); author list not confirmed and not shown.',
   },
+  S57: {
+    id: 'S57',
+    citation: 'ULTIVA (remifentanil hydrochloride) for injection, for intravenous use, CII. Mylan Institutional LLC. Prescribing information (DailyMed SPL set id 4dbcb8f9-1987-4b66-bd2f-d251fda0be10, version 5, effective 15 December 2025).',
+    url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=4dbcb8f9-1987-4b66-bd2f-d251fda0be10',
+    identifiers: 'DailyMed setid 4dbcb8f9-1987-4b66-bd2f-d251fda0be10 (SPL version 5)',
+    type: 'FDA label',
+    supports: 'Table 1 (adults, general anaesthesia): induction (through intubation) 0.5–1 mcg/kg/min with a hypnotic or volatile agent; if intubation is to occur less than 8 min after the start of the infusion, an initial dose of 1 mcg/kg may be given over 30 to 60 s. Maintenance with propofol (100–200 mcg/kg/min) or isoflurane (0.4–1.5 MAC): 0.25 mcg/kg/min, range 0.05–2; with nitrous oxide (66%): 0.4, range 0.1–2; supplemental IV bolus 1 mcg/kg (every 2 to 5 min for light anaesthesia or intense surgical stress). Titration upward in 25–100% increments or downward in 25–50% decrements every 2 to 5 min. Not recommended as the sole agent in general anaesthesia (loss of consciousness cannot be assured; high incidence of apnoea, muscle rigidity and tachycardia). IV bolus administration only during the maintenance of general anaesthesia; in nonintubated patients single doses over 30 to 60 s. Section 2.6: starting doses decreased by 50% in elderly patients (> 65 years). Section 2.9: starting doses based on ideal body weight in obese patients (greater than 30% over IBW). Clinicians may need to reduce thiopental, propofol, isoflurane and midazolam doses by up to 75%. Discontinuation: no residual analgesic activity within 5 to 10 min; alternative analgesics should be given before discontinuation when postoperative pain is anticipated. Contraindicated for epidural or intrathecal administration (glycine in the formulation) and with hypersensitivity to remifentanil. Warnings: skeletal muscle rigidity related to dose and speed of administration (chest wall rigidity after single doses > 1 mcg/kg over 30–60 s or infusion rates > 0.1 mcg/kg/min); bradycardia responsive to ephedrine or anticholinergics; hypotension; intraoperative awareness reported in patients under 55 years when given with propofol infusion rates ≤ 75 mcg/kg/min; not in the same IV tubing as blood. Clinical pharmacology: blood-brain equilibration half-time 1 ± 1 min; effective biological half-life 3 to 10 min; context-sensitive half-times about 3 to 6 min; every 0.1 mcg/kg/min change in infusion rate gives a corresponding 2.5 ng/mL change in blood concentration within 5 to 10 min.',
+    verifiedVia: 'Full SPL XML downloaded from DailyMed (setid above, effectiveTime 20251215, version 5) on 2026-12-05 and the statements above read in the label text (sections 2.1–2.3, 2.6, 2.9, 4, 5.6–5.10, 8.5, 12.2–12.3, Table 1). Not a clinical review.',
+  },
+  S58: {
+    id: 'S58',
+    citation: 'Minto CF, Schnider TW, Egan TD, Youngs E, Lemmens HJ, Gambus PL, Billard V, Hoke JF, Moore KH, Hermann DJ, Muir KT, Mandema JW, Shafer SL. Influence of age and gender on the pharmacokinetics and pharmacodynamics of remifentanil. I. Model development. Anesthesiology. 1997;86(1):10-23.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/9009935/',
+    identifiers: 'doi:10.1097/00000542-199701000-00004; PMID 9009935',
+    type: 'published population PK-PD model',
+    supports: 'Three-compartment remifentanil PK with covariates age and lean body mass (James formula): V1 = 5.1 − 0.0201(age−40) + 0.072(LBM−55); V2 = 9.82 − 0.0811(age−40) + 0.108(LBM−55); V3 = 5.42 L; CL = 2.6 − 0.0162(age−40) + 0.0191(LBM−55); Q2 = 2.05 − 0.0301(age−40); Q3 = 0.076 − 0.00113(age−40) L/min; ke0 = 0.595 − 0.007(age−40) per min. Used for the remifentanil PK only; the Minto EEG PD model is not used.',
+    verifiedVia: 'Citation, author list and PMID from the PubMed record (E-utilities esearch by DOI, 2026-12-05). Parameter values and equations taken from three independent open-source implementations that agree: CRAN package tci (R/poppk_mods.R, pkmod_minto), PyPI python-anesthesia-simulator 1.0.0 (pk_models.py) and github.com/vitaldb/tivatci. The paper itself could not be opened from the build environment.',
+  },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -730,6 +748,7 @@ export const ALLERGIES = [
   { id: 'halogenated_volatile', label: 'Sevoflurane / desflurane / isoflurane / other halogenated volatile agents' },
   { id: 'ondansetron', label: 'Ondansetron' },
   { id: 'dexamethasone', label: 'Dexamethasone (product component)' },
+  { id: 'remifentanil', label: 'Remifentanil' },
   { id: 'beta_lactam_severe', label: 'β-lactam (penicillin/cephalosporin) allergy — IgE-mediated (e.g. anaphylaxis) or severe reaction' },
 ];
 
@@ -749,7 +768,7 @@ export const KNOWN_FLAGS = Object.freeze([
 
 export const WHEN_FORMS = Object.freeze({
   contraindication: ['condition:<id>', 'allergy:<id>', 'medication:<id>', 'egfr<N', 'age>=N', 'flag:<id>'],
-  adjust: ['any contraindication form', 'asa>=N', 'weight<N', "tokens joined by '|' (OR)"],
+  adjust: ['any contraindication form', 'asa>=N', 'weight<N', 'ibwpct>N (total body weight as % of ideal body weight)', "tokens joined by '|' (OR) or '&' (AND)"],
 });
 
 export const LIBRARY_NOTES = Object.freeze({
@@ -1147,6 +1166,69 @@ export const DRUGS = [
     contraindications: [],
     timing: { onsetMin: null, peakMin: null, durationMin: 45, ranges: { durationMin: [30, 60] }, basis: 'label statement: onset almost immediate IV; analgesia 30 to 60 minutes after a single IV dose of up to 100 mcg (midpoint used)', defaultBolus: '≤100 mcg', sources: ['S13'] },
     pkModel: 'calibrated',
+  },
+
+  // Remifentanil (added 2026-12). Doses and adjustments from the ULTIVA label [S57]; PK Minto 1997 [S58].
+  {
+    id: 'remifentanil', name: 'Remifentanil', cls: 'opioid',
+    concentration: { value: 50, unit: 'mcg/mL' },
+    amountUnit: 'mcg',
+    regimens: {
+      supplemental: {
+        kind: 'bolus',
+        perKg: { default: 1, min: 1, max: 1 }, unit: 'mcg/kg',
+        scalar: 'TBW', scalarBasis: 'label',
+        adjust: [
+          { when: 'ibwpct>130', scalar: 'IBW', note: 'Label 2.9: starting doses are based on ideal body weight in obese patients (more than 30% over IBW). The simulator applies the same IBW basis to supplemental boluses.', sources: ['S57'] },
+          { when: 'age>=66', warn: true, note: 'Label 2.6: elderly patients (> 65 years) are twice as sensitive; starting doses are decreased by 50%. The label gives no separate figure for supplemental boluses: review the 1 mcg/kg dose before giving it.', sources: ['S57'] },
+        ],
+        timing: 'Supplemental IV bolus 1 mcg/kg given over 30–60 s, every 2 to 5 min for light anaesthesia or intense surgical stress, during the maintenance of general anaesthesia only.',
+        sources: ['S57'],
+        note: 'Label Table 1 supplemental bolus. IV bolus only during the maintenance of general anaesthesia; chest wall rigidity is possible even with single doses below 1 mcg/kg given during an infusion (label 5.6).',
+      },
+      induction: {
+        kind: 'infusion',
+        loading: { method: 'IV injection over 30–60 s', perKg: { default: 1, min: 1, max: 1 }, unit: 'mcg/kg', overMin: { min: 0.5, max: 1 },
+          alternative: 'Only if intubation is to occur less than 8 min after the infusion starts (label Table 1).' },
+        rate: { default: 0.5, min: 0.5, max: 1, unit: 'mcg/kg/min' },
+        scalar: 'TBW', scalarBasis: 'label',
+        // pickAdjustment() applies the lowest default and keeps the first of equal ones: the combined rule comes first.
+        adjust: [
+          { when: 'ibwpct>130', scalar: 'IBW', note: 'Label 2.9: starting doses based on ideal body weight in obese patients (more than 30% over IBW).', sources: ['S57'] },
+          { when: 'age>=66&ibwpct>130', scalar: 'IBW', rate: { default: 0.25, min: 0.25, max: 0.5, unit: 'mcg/kg/min' }, loading: { method: 'IV injection over 30–60 s', perKg: { default: 0.5, min: 0.5, max: 0.5 }, unit: 'mcg/kg', overMin: { min: 0.5, max: 1 } }, note: 'Both label adjustments apply: ideal body weight (2.9) and a 50% lower starting dose (2.6).', sources: ['S57'] },
+          { when: 'age>=66', rate: { default: 0.25, min: 0.25, max: 0.5, unit: 'mcg/kg/min' }, loading: { method: 'IV injection over 30–60 s', perKg: { default: 0.5, min: 0.5, max: 0.5 }, unit: 'mcg/kg', overMin: { min: 0.5, max: 1 } }, note: 'Label 2.6: starting doses decreased by 50% in elderly patients (> 65 years); the induction range and initial dose are halved here.', sources: ['S57'] },
+        ],
+        timing: 'Infusion 0.5–1 mcg/kg/min with a hypnotic or volatile agent through intubation; an initial dose of 1 mcg/kg over 30 to 60 s may be given if intubation is less than 8 min after the infusion starts. Not the sole induction agent.',
+        sources: ['S57'],
+        note: 'Label Table 1. Default = lower bound. Not to be used as the sole agent for induction (loss of consciousness cannot be assured; apnoea, muscle rigidity, tachycardia).',
+      },
+      maintenance: {
+        kind: 'infusion',
+        rate: { default: 0.25, min: 0.05, max: 2, unit: 'mcg/kg/min' },
+        scalar: 'TBW', scalarBasis: 'label',
+        // pickAdjustment() applies the lowest default and keeps the first of equal ones: the combined rule comes first.
+        adjust: [
+          { when: 'ibwpct>130', scalar: 'IBW', note: 'Label 2.9: starting doses based on ideal body weight in obese patients (more than 30% over IBW).', sources: ['S57'] },
+          { when: 'age>=66&ibwpct>130', scalar: 'IBW', rate: { default: 0.125, min: 0.05, max: 2, unit: 'mcg/kg/min' }, note: 'Both label adjustments apply: ideal body weight (2.9) and a 50% lower starting dose (2.6).', sources: ['S57'] },
+          { when: 'age>=66', rate: { default: 0.125, min: 0.05, max: 2, unit: 'mcg/kg/min' }, note: 'Label 2.6: starting dose decreased by 50% in elderly patients (> 65 years); the titration range is unchanged.', sources: ['S57'] },
+        ],
+        timing: 'With propofol 100–200 mcg/kg/min or isoflurane 0.4–1.5 MAC: 0.25 mcg/kg/min (0.05–2); with 66% nitrous oxide: 0.4 mcg/kg/min (0.1–2). Titrate up by 25–100% or down by 25–50% every 2 to 5 min. Give alternative analgesics before stopping when postoperative pain is expected: no residual analgesia 5 to 10 min after discontinuation.',
+        sources: ['S57'],
+        note: 'Label Table 1 (with propofol or isoflurane). Default = the label rate. Remifentanil is synergistic with propofol, isoflurane and midazolam (doses may need to be reduced by up to 75%).',
+      },
+    },
+    ceiling: { value: 2, unit: 'mcg/kg/min', basis: 'label range upper bound', sources: ['S57'], note: 'Top of the label maintenance range (0.05–2 mcg/kg/min); the label does not call this a maximum.' },
+    contraindications: [
+      { when: 'allergy:remifentanil', severity: 'lock', message: 'Contraindicated: hypersensitivity to remifentanil (e.g. anaphylaxis) (ULTIVA label section 4). Also contraindicated for epidural or intrathecal use (glycine in the formulation); the simulator gives it IV only.', sources: ['S57'] },
+    ],
+    timing: NOT_STATED('No numeric onset, peak or duration for a single dose in the label. Label statements (qualitative): rapid onset and offset; blood-brain equilibration half-time 1 ± 1 min; effective biological half-life 3 to 10 min; context-sensitive half-times about 3 to 6 min; no residual analgesia 5 to 10 min after discontinuation [S57]. The engine uses the Minto 1997 model [S58], not illustrative fallback constants.'),
+    pkModel: 'minto',
+    pkModelFallback: 'calibrated',
+    pkReferenceRegimen: 'maintenance',
+    pkModelInfo: {
+      model: 'minto', sources: ['S58'],
+      note: 'Published Minto 1997 population PK with ke0. Covariates from the simulated patient: age and lean body mass (James formula from total body weight, height and sex). The depth and haemodynamic effects use the illustrative opioid PD in engine/pd.js, with Ce normalised to the steady-state Ce of the label maintenance rate (0.25 mcg/kg/min) in the Minto reference individual. Stated limitation: James lean body mass falls at high BMI; above the weight of its maximum the maximum is held (simulator convention), so lean body mass is still underestimated in severe obesity.',
+    },
   },
 
   // ---------------- Local anaesthetic (IV) ----------------
@@ -1555,7 +1637,7 @@ export const DRUGS = [
 export const SOURCE_IDS_USED = Object.freeze([
   'S1', 'S2', 'S3', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'S13', 'S14', 'S15', 'S16',
   'S17', 'S18', 'S19', 'S23', 'S24', 'S25', 'S26', 'S27', 'S28', 'S29', 'S30', 'S35', 'S36', 'S37', 'S38', 'S39',
-  'S40', 'S41', 'S42', 'S44', 'S45',
+  'S40', 'S41', 'S42', 'S44', 'S45', 'S57', 'S58',
 ]);
 
 // S-ids present for the engine/UI (scores, weight scalars, monitoring, sedation definitions) but

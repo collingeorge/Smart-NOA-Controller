@@ -245,6 +245,7 @@ class Simulation {
       const volumeWeightKg = rr && rr.reg.scalar ? scalarWeight(this.patient, rr.reg.scalar).weightKg : this.patient.weightKg;
       const concomitantOpioid = drug.pkModel === 'eleveld' ? this._concomitantForEleveld() : false;
       this.models[drugId] = createPkModel(drug, this.patient, { k10Mult, volumeWeightKg, concomitantOpioid });
+      if (this.models[drugId].type === 'minto') { const m = this.models[drugId].params; this._log('event', `${drug.name} PK: Minto 1997 published model (age ${this.patient.ageYears} y, James lean body mass ${m.lbm.toFixed(1)} kg${m.lbmCapped ? ', held at the James-formula maximum because the formula falls at this weight (simulator convention)' : ''}). Illustrative depth/haemodynamic effects.`); }
       if (this.models[drugId].type === 'eleveld') this._log('event', `${drug.name} PK: Eleveld 2018 published model (arterial), concomitant-opioid covariate ${concomitantOpioid ? 'ON' : 'OFF'} (fixed for the case). Illustrative depth/haemodynamic effects.`);
     }
     return this.models[drugId];
@@ -392,10 +393,23 @@ class Simulation {
       return res(false, true, ['Neuromuscular blockade is unavailable before induction or in the sedation pathway.'], []);
     }
     if (this.state.phase === 'induction' && !this.state.airway.secured &&
-        ['propofol', 'etomidate', 'ketamine', 'fentanyl', 'rocuronium', 'succinylcholine'].includes(drug.id) &&
+        ['propofol', 'etomidate', 'ketamine', 'fentanyl', 'remifentanil', 'rocuronium', 'succinylcholine'].includes(drug.id) &&
         (kind === 'bolus' || (kind === 'infusion' && cmd.rate > 0)) &&
         !this.state.airway.maskVentilation) {
       return res(false, true, ['Induction dose blocked: enable simulated bag-mask ventilation before continuing.'], []);
+    }
+    // Remifentanil (ULTIVA label [S57], added 2026-12): general anaesthesia only in this simulator (the label's monitored
+    // anaesthesia care dosing is not modelled); started at induction with a hypnotic, not before; IV bolus only during
+    // the maintenance of general anaesthesia, apart from the initial dose at induction; in a patient who is not
+    // intubated, single doses over 30 to 60 s (muscle rigidity and apnoea are related to dose and speed).
+    if (drug.id === 'remifentanil' && startsDrug) {
+      if (this.plan.mode === 'MAC') return res(false, true, ['Remifentanil is modelled for general anaesthesia only in this simulator; the label dosing for monitored anaesthesia care is not included [S57].'], []);
+      if (this.state.phase === 'premed') return res(false, true, ['Remifentanil starts at induction together with a hypnotic or volatile agent, not in the preoperative phase [S57].'], []);
+      if (kind === 'bolus') {
+        const initialDose = this.state.phase === 'induction' && cmd.regimenKey === 'induction';
+        if (!initialDose && this.state.phase !== 'maintenance') return res(false, true, ['Remifentanil IV bolus is for the maintenance of general anaesthesia only, apart from the initial dose at induction (label) [S57].'], []);
+        if (!this.state.airway.secured && !(isFiniteNumber(cmd.overSec) && cmd.overSec >= 30)) return res(false, true, ['Remifentanil in a patient who is not intubated: give a single dose over 30 to 60 s (label; muscle rigidity and apnoea) [S57].'], []);
+      }
     }
     if (kind === 'bolus' && this.state.phase === 'induction' && !this.state.airway.secured && ['rocuronium', 'succinylcholine'].includes(drug.id)) {
       const alarm = this._criticalVentilationAlarm();

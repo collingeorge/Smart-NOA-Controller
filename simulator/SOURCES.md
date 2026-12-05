@@ -538,6 +538,45 @@ Type: guideline
 - **Used by:** `engine/timing.js` `PREOXYGENATION_END_POINT`
 - **Verified via:** WebSearch records of PubMed 34762729, the APSF update article and secondary summaries; full text not opened; author list not shown. (date 2026-11-05)
 
+## 2026-12 remifentanil (S57–S58)
+
+### S57
+**ULTIVA (remifentanil hydrochloride) for injection, for intravenous use, CII. Mylan Institutional LLC. Prescribing information.** https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=4dbcb8f9-1987-4b66-bd2f-d251fda0be10  
+Identifiers: DailyMed setid 4dbcb8f9-1987-4b66-bd2f-d251fda0be10 (SPL version 5, effective 15 December 2025)  
+Type: FDA label
+
+- **Supports:** Table 1 adult general-anaesthesia doses (induction 0.5–1 mcg/kg/min with a hypnotic or volatile agent; initial dose 1 mcg/kg over 30–60 s if intubation is less than 8 min after the infusion starts; maintenance with propofol or isoflurane 0.25 mcg/kg/min, range 0.05–2; with 66% nitrous oxide 0.4, range 0.1–2; supplemental bolus 1 mcg/kg every 2–5 min). Titration steps (up 25–100%, down 25–50%, every 2–5 min). Not the sole induction or general-anaesthesia agent. IV bolus only during the maintenance of general anaesthesia; single doses over 30–60 s in nonintubated patients. Starting doses halved over 65 years (2.6); ideal body weight in obese patients more than 30% over IBW (2.9). Synergy (propofol, isoflurane, midazolam doses may need reducing by up to 75%). Offset: no residual analgesia within 5–10 min; alternative analgesics before discontinuation. Contraindications: epidural/intrathecal use (glycine), hypersensitivity. Warnings: muscle rigidity, bradycardia, hypotension, awareness under 55 years with propofol ≤ 75 mcg/kg/min, not in the same IV tubing as blood. Pharmacology: blood-brain equilibration half-time 1 ± 1 min; context-sensitive half-times about 3–6 min; about 2.5 ng/mL per 0.1 mcg/kg/min.
+- **Used by:** `data/drugs.js` remifentanil (regimens, adjustments, ceiling, contraindication); `engine/sim.js` remifentanil administration rules; `engine/timing.js` `REMIFENTANIL_REPEAT_MIN_SEC`, `REMIFENTANIL_LABEL` plan and live checks; `data/scenarios.js` `tiva_remi`.
+- **Verified via:** full SPL XML downloaded from DailyMed and read (sections 2.1–2.3, 2.6, 2.9, 4, 5.6–5.10, 8.5, 12.2–12.3, Table 1). Not a clinical review. (date 2026-12-05)
+
+### S58
+**Minto CF, Schnider TW, Egan TD, Youngs E, Lemmens HJ, Gambus PL, Billard V, Hoke JF, Moore KH, Hermann DJ, Muir KT, Mandema JW, Shafer SL. Influence of age and gender on the pharmacokinetics and pharmacodynamics of remifentanil. I. Model development. Anesthesiology. 1997;86(1):10-23.** https://pubmed.ncbi.nlm.nih.gov/9009935/  
+Identifiers: doi:10.1097/00000542-199701000-00004; PMID 9009935  
+Type: published population PK-PD model
+
+- **Supports:** the remifentanil PK model (see "Remifentanil PK model" below).
+- **Used by:** `engine/pk.js` `MINTO_1997`, `mintoRemifentanil()`; `data/drugs.js` remifentanil `pkModel: 'minto'`.
+- **Verified via:** PubMed record (E-utilities search by DOI) for the citation and author list; parameter values from three agreeing open-source implementations (below). The paper itself was not opened. (date 2026-12-05)
+
+## Remifentanil PK model
+
+Remifentanil uses the **Minto 1997** population PK model (`pkModel: 'minto'`, `engine/pk.js`). Covariates: age and lean body mass (James formula from weight, height and sex).
+
+| Parameter | Equation (age in years, LBM in kg) |
+|---|---|
+| V1 | 5.1 − 0.0201(age−40) + 0.072(LBM−55) L |
+| V2 | 9.82 − 0.0811(age−40) + 0.108(LBM−55) L |
+| V3 | 5.42 L |
+| CL | 2.6 − 0.0162(age−40) + 0.0191(LBM−55) L/min |
+| Q2 | 2.05 − 0.0301(age−40) L/min |
+| Q3 | 0.076 − 0.00113(age−40) L/min |
+| ke0 | 0.595 − 0.007(age−40) min⁻¹ |
+| LBM (James) | male 1.1·TBW − 128·(TBW/height)², female 1.07·TBW − 148·(TBW/height)² |
+
+**How it was verified.** The values agree across three independent open-source implementations: CRAN package **tci** (`R/poppk_mods.R`, `pkmod_minto`), PyPI **python-anesthesia-simulator** 1.0.0 (`pk_models.py`) and **vitaldb/tivatci**. The paper could not be opened from the build environment. Tests (`tests/remifentanil-fluids-2026-12.test.mjs`) check the reference individual and two label statements: about 2.5 ng/mL per 0.1 mcg/kg/min (model: 2.69 ng/mL in the 70-kg reference), and an effect-site 50% decrement of 3–6 min after a 1–3 h infusion (model: about 4.3 min). The model's plasma 50% decrement is about 2.1 min, shorter than the label's 3–6 min; this difference is not corrected.
+
+**Simulator choices (not part of Minto 1997).** (1) The James formula falls at high BMI and turns negative within the simulator's patient limits. Above the weight at which it peaks, the peak LBM is used (`jamesLbmCapped`). LBM is still underestimated in severe obesity. Minto's subjects were 20–85 y and 45–106 kg. (2) The Minto EEG PD model is not used. Depth and haemodynamic effects use the illustrative opioid profile in `engine/pd.js`, driven by Ce normalised to the steady-state Ce of 0.25 mcg/kg/min in the reference individual.
+
 ## Propofol PK model
 
 Propofol now uses the **Eleveld 2018** published population PK model (`pkModel: 'eleveld'`, arterial form, `engine/pk.js` `ELEVELD_2018` / `eleveldPropofol()`); `pkModelFallback: 'calibrated'` keeps the illustrative model available. Order tried: Eleveld 2018 → (Schnider 1998/1999, Marsh 1991 not needed). Eleveld was implemented because its full parameter set could be checked in more than two independent sources.
