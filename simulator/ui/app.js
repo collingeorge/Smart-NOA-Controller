@@ -332,7 +332,18 @@ async function renderModel() {
   renderModelCard(body, { lib, patient: store.sim ? store.sim.patient : p, sim: store.sim, assumptions });
 }
 
+/** Publishes the sticky simulation banner's height as --sim-banner-h so sticky Run elements sit just below it
+ *  (the banner wraps to two or three lines on narrow screens). Layout only. */
+function trackBannerHeight() {
+  const b = document.querySelector('.sim-banner');
+  if (!b) return;
+  const set = () => document.documentElement.style.setProperty('--sim-banner-h', `${Math.ceil(b.getBoundingClientRect().height)}px`);
+  set();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(set).observe(b); else window.addEventListener('resize', set);
+}
+
 function init() {
+  trackBannerHeight();
   initSources(lib);
   const caseFiles = document.getElementById('open-case-files');
   caseFiles.addEventListener('click', () => openCaseFiles(caseFiles));

@@ -59,6 +59,8 @@ main:focus { outline: none; }
 /* cards and grids */
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; min-width: 0; }
 .card--accent { border-left: 4px solid var(--gold); }
+.actions--start { justify-content: flex-start; margin-top: .4rem; }
+.guided-note { border-left: 4px solid var(--gold); }
 .card--muted { background: #fafbf9; }
 .grid { display: grid; gap: 0 1rem; }
 .grid > * { min-width: 0; }
@@ -481,7 +483,8 @@ select.input { padding-right: 1.8rem; }
 .hmi-halt[hidden] { display: none; }
 /* Side by side (2026-12): airway monitor left, haemodynamics right; each column scrolls on its own, toolbar stays put. */
 @media (min-width: 1200px) {
-  .hmi--view-split .hmi-toolbar { position: sticky; top: 2.4rem; z-index: 5; /* below the sticky .sim-banner (one line at >= 1200 px) */ background: var(--hmi-bg); }
+  .hmi--view-split .hmi-head { display: block; position: sticky; top: var(--sim-banner-h, 2.4rem); z-index: 5; /* below the sticky .sim-banner */ background: var(--hmi-bg); }
+  .hmi--view-split .hmi-head .glance { position: static; }
   .hmi--view-split .hmi-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: .8rem; align-items: start; }
   .hmi--view-split .hmi-split__col { max-height: calc(100vh - 5rem); overflow-y: auto; overscroll-behavior: contain; padding-right: .3rem; }
   .hmi--view-split .hmi-grid { grid-template-columns: minmax(0, 1fr); }
@@ -499,3 +502,36 @@ select.input { padding-right: 1.8rem; }
 .aw-vent-grid .input--num { width: 100%; max-width: 9rem; }
 .aw-view .hmi-panel { margin-top: .6rem; }
 .aw-mode-on { color: var(--ok-hmi); font-weight: 600; }
+
+/* Run summary strip (2026-12 UX review): key readings, the most urgent alarm, the next step and in-page links,
+   kept in view below the simulation banner while the Run screen scrolls. Read-only; links only. */
+.glance { position: sticky; top: var(--sim-banner-h, 0px); z-index: 6; background: var(--hmi-bg); border-bottom: 1px solid var(--hmi-line); padding: .45rem 0 .4rem; margin-bottom: .5rem; }
+.glance__row { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; }
+.glance__item { display: inline-flex; gap: .35rem; align-items: baseline; padding: 0 .3rem; border-radius: 4px; border: 1px solid transparent; }
+.glance__label { color: var(--hmi-muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+.glance__val { font-size: 1.15rem; font-weight: 700; }
+.glance__clock { font-weight: 700; }
+.glance__phase { color: var(--hmi-muted); }
+.glance__item--high { border-color: var(--al-high-hmi); color: var(--al-high-hmi); }
+.glance__item--medium { border-color: var(--al-med-hmi); color: var(--al-med-hmi); }
+.glance__item--low { border-color: var(--al-low-hmi); color: var(--al-low-hmi); }
+.glance__alarm, .glance__next { margin: .25rem 0 0; font-size: .92rem; }
+.glance__alarm { color: var(--hmi-muted); }
+.glance__alarm--high { color: var(--al-high-hmi); font-weight: 700; }
+.glance__alarm--medium { color: var(--al-med-hmi); font-weight: 600; }
+.glance__alarm--low { color: var(--al-low-hmi); }
+.glance__next { color: var(--hmi-ink); font-weight: 600; }
+.glance__nav { display: flex; gap: .25rem .9rem; flex-wrap: wrap; margin-top: .3rem; font-size: .88rem; }
+.glance__jump { color: var(--hmi-ink); text-decoration: underline; text-underline-offset: 2px; display: inline-block; min-height: 24px; line-height: 24px; }
+.glance__jump:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* In-page jumps land below the sticky banner and strip. */
+.hmi [id] { scroll-margin-top: calc(var(--sim-banner-h, 0px) + var(--hmi-sticky-h, 9rem) + .5rem); }
+/* The toolbar + strip wrapper only takes part in layout where it is sticky as a whole (side by side, >= 1200 px);
+   elsewhere the strip alone sticks, so the wrapper must not become its containing block. */
+.hmi-head { display: contents; }
+.auto-intro summary { cursor: pointer; font-weight: 600; min-height: 24px; }
+@media (max-width: 700px) {
+  .glance__alarm, .glance__next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .glance__nav { flex-wrap: nowrap; overflow-x: auto; }
+  .glance__val { font-size: 1rem; }
+}

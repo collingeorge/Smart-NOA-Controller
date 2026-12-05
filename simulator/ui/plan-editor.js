@@ -543,6 +543,8 @@ export function renderPlan(ctx, main) {
     h('div', { class: 'step-head' },
       h('h2', { id: 'step-title', tabindex: '-1' }, '3 · Anesthetic plan'),
       h('p', { class: 'muted' }, 'Doses are auto-filled from the drug library for this patient. Every value shows its sourced range, the weight scalar used and its source. Defaults are a simulator convention, not a recommendation.')),
+    store.guidedLesson ? h('section', { class: 'card guided-note', id: 'pl-guided-note', 'aria-label': 'Guided case' },
+      h('p', {}, h('strong', {}, 'Guided case, step 2 of 3: plan. '), 'Check that the plan avoids the locked agents and read each step’s timing. Then select “Continue to run”: guided mode starts there and waits for you at every transition.')) : null,
     notice,
     tplCard,
     h('div', { class: 'grid grid--2' },

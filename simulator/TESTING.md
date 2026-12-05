@@ -15,7 +15,7 @@ Last updated: 5 December 2026. Latest changes: guided mode's early maintenance p
 | Area | What runs | Latest result |
 |---|---|---|
 | Regression (web simulator) | `node --test tests/*.test.mjs`: 464 tests in 39 suites | 464 passed, 0 failed (5 Dec 2026) |
-| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 39 tests, including WCAG 2.2 AA text-contrast checks on both airway screens and (5 Dec 2026) the side-by-side Run view, its sticky toolbar and the manual clock stop on a new HIGH alarm | 39 passed (5 Dec 2026). In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
+| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 40 tests, including WCAG 2.2 AA text-contrast checks on both airway screens and (5 Dec 2026) the side-by-side Run view, its sticky toolbar, the manual clock stop on a new HIGH alarm and the usability-review layout (guided start on the first screen, read-only Run summary strip, pause labels, Debrief exports first) | 40 passed (5 Dec 2026). In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
 | Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
 | Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` and `25` | Pass: at twenty-five times its size, 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 ventilation-mode limits, 100 automatic runs of 40 min with random emergencies, 45,000 airway actions |
 | Dependencies | `npm audit` (runtime and development) | 0 vulnerabilities |

@@ -48,6 +48,9 @@ export function renderAssessment(ctx, main) {
     h('div', { class: 'step-head' },
       h('h2', { id: 'step-title', tabindex: '-1' }, '2 · Assessment'),
       h('p', { class: 'muted' }, 'Computed from the patient entries. Read-only — go back to step 1 to change anything.')),
+    // Guided case (2026-12 UX review): say what to review here and which button moves the exercise on.
+    ctx.store && ctx.store.guidedLesson ? h('section', { class: 'card guided-note', id: 'as-guided-note', 'aria-label': 'Guided case' },
+      h('p', {}, h('strong', {}, 'Guided case, step 1 of 3: assessment. '), 'Find the malignant hyperthermia susceptibility and the agents it locks out (contraindications below). Then select “Continue to anesthetic plan”.')) : null,
     h('div', { class: 'grid grid--3' },
       h('section', { class: 'card' }, h('h3', {}, 'Body size & weight scalars'),
         h('dl', { class: 'kv' },
