@@ -116,6 +116,12 @@ const cls = (lib, id) => { const d = getDrug(lib, id); return d ? d.cls : null; 
 const name = (lib, id) => { const d = getDrug(lib, id) || getAntibiotic(lib, id); return d ? d.name : id; };
 const check = (id, label, status, message, sources = [], provenance = CONVENTION) => ({ id, label, status, message, sources: [...sources], provenance });
 const src = (k) => [...TIMING_CONFIG[k].sourceIds];
+// Loading → maintenance sources: the convention's label sources, or the drug's own label when it is not among them.
+const loadSrc = (lib, id) => {
+  const base = src('LOADING_THEN_MAINTENANCE'); const d = getDrug(lib, id);
+  const own = d ? [...new Set(Object.values(d.regimens || {}).filter((r) => r && r.loading).flatMap((r) => r.sources || []))] : [];
+  return own.length && !own.some((x) => base.includes(x)) ? own : base;
+};
 const prov = (k) => TIMING_CONFIG[k].provenance;
 
 /** Is this step a drug bolus (not antibiotic/fluid)? */
@@ -181,10 +187,10 @@ export function validatePlanTiming(plan, library = null) {
   for (const p of pairs) {
     const n = name(lib, p.infusion.drugId);
     if (p.samePhase) {
-      if (p.overlapSec > 0) out.push(check('loading_maintenance', 'Loading → maintenance', 'warn', `${n}: the maintenance infusion (+${fmt(p.infusion.atSec || 0)}) starts before the loading dose ends (+${fmt(bolusEnd(p.loading))}); they overlap by ${fmt(p.overlapSec)}. Start the infusion at +${fmt(bolusEnd(p.loading))}.`, src('LOADING_THEN_MAINTENANCE'), 'fda_label'));
-      else out.push(check('loading_maintenance', 'Loading → maintenance', 'pass', `${n}: loading +${fmt(p.loading.atSec || 0)} over ${fmt(p.loading.overSec || 0)}, then maintenance at +${fmt(p.infusion.atSec || 0)} (no overlap).`, src('LOADING_THEN_MAINTENANCE'), 'fda_label'));
-    } else if (p.anchored) out.push(check('loading_maintenance', 'Loading → maintenance', 'pass', `${n}: the ${p.infusion.phase} infusion waits until the ${p.loading.phase} loading dose has finished (anchored).`, src('LOADING_THEN_MAINTENANCE'), 'fda_label'));
-    else out.push(check('loading_maintenance', 'Loading → maintenance', 'warn', `${n}: loading dose in ${p.loading.phase} and infusion in ${p.infusion.phase} — the infusion may start before the loading dose ends.`, src('LOADING_THEN_MAINTENANCE'), 'fda_label'));
+      if (p.overlapSec > 0) out.push(check('loading_maintenance', 'Loading → maintenance', 'warn', `${n}: the maintenance infusion (+${fmt(p.infusion.atSec || 0)}) starts before the loading dose ends (+${fmt(bolusEnd(p.loading))}); they overlap by ${fmt(p.overlapSec)}. Start the infusion at +${fmt(bolusEnd(p.loading))}.`, loadSrc(lib, p.infusion.drugId), 'fda_label'));
+      else out.push(check('loading_maintenance', 'Loading → maintenance', 'pass', `${n}: loading +${fmt(p.loading.atSec || 0)} over ${fmt(p.loading.overSec || 0)}, then maintenance at +${fmt(p.infusion.atSec || 0)} (no overlap).`, loadSrc(lib, p.infusion.drugId), 'fda_label'));
+    } else if (p.anchored) out.push(check('loading_maintenance', 'Loading → maintenance', 'pass', `${n}: the ${p.infusion.phase} infusion waits until the ${p.loading.phase} loading dose has finished (anchored).`, loadSrc(lib, p.infusion.drugId), 'fda_label'));
+    else out.push(check('loading_maintenance', 'Loading → maintenance', 'warn', `${n}: loading dose in ${p.loading.phase} and infusion in ${p.infusion.phase} — the infusion may start before the loading dose ends.`, loadSrc(lib, p.infusion.drugId), 'fda_label'));
   }
   // 3. opioid → hypnotic
   const ind = ph('induction');
@@ -425,7 +431,7 @@ export function liveTimingChecks(sim) {
     if (!load) continue;
     const end = load.tSec + load.overSec;
     if (log.filter((d) => d.drugId === inf.drugId && d.kind === 'infusion' && d.rate > 0 && d.tSec < inf.tSec && d.tSec >= load.tSec).length) continue;
-    out.push(check('loading_maintenance', 'Loading → maintenance', inf.tSec >= end - 1e-9 ? 'pass' : 'warn', inf.tSec >= end - 1e-9 ? `${name(lib, inf.drugId)} maintenance started at ${fmt(inf.tSec)}, after the loading dose ended (${fmt(end)}).` : `${name(lib, inf.drugId)} maintenance started at ${fmt(inf.tSec)} while the loading dose was still running (until ${fmt(end)}).`, src('LOADING_THEN_MAINTENANCE'), 'fda_label'));
+    out.push(check('loading_maintenance', 'Loading → maintenance', inf.tSec >= end - 1e-9 ? 'pass' : 'warn', inf.tSec >= end - 1e-9 ? `${name(lib, inf.drugId)} maintenance started at ${fmt(inf.tSec)}, after the loading dose ended (${fmt(end)}).` : `${name(lib, inf.drugId)} maintenance started at ${fmt(inf.tSec)} while the loading dose was still running (until ${fmt(end)}).`, loadSrc(lib, inf.drugId), 'fda_label'));
   }
   // 3. opioid → hypnotic, 4. pretreatment, 5. NMB after hypnotic
   const op = first((d) => d.phase === 'induction' && d.kind === 'bolus' && cls(lib, d.drugId) === 'opioid' && d.drugId !== 'remifentanil');

@@ -155,7 +155,8 @@ const FENTANYL_INCREMENT_WHY = Object.freeze({ text: 'Fentanyl increment 15 min 
 // EXAMPLE_FLUID_DEFAULT_ML_H equals engine/sim.js FLUID_MODEL.MAINTENANCE_DEFAULT_ML_H (a test keeps them equal; it is
 // repeated here because sim.js imports this module).
 export const EXAMPLE_FLUID_DEFAULT_ML_H = 100;
-const LR_MAINT = (phase) => ({ phase, atSec: 0, kind: 'fluid', fluidId: 'lactated_ringers', rate: 'default' });
+const LR_MAINT = (phase) => ({ phase, atSec: 0, kind: 'fluid', fluidId: 'lactated_ringers', rate: 'default',
+  ...(phase === 'sedation' ? { timingRationale: Object.freeze({ text: 'Maintenance crystalloid started at the start of sedation and continued until changed (rate and start are simulator conventions; the labels give no fixed dose).', provenance: 'simulator convention', sources: Object.freeze(['S47']) }) } : {}) });
 
 // Propofol–remifentanil TIVA (2026-12). Remifentanil label [S57]: induction infusion 0.5–1 mcg/kg/min with a hypnotic,
 // with an initial dose of 1 mcg/kg over 30–60 s when intubation is less than 8 min after the infusion starts;
@@ -270,7 +271,8 @@ export const EXAMPLE_TIMING_FALLBACK = Object.freeze({ text: 'Example plan timin
 const sameStep = (a, b) => a.phase === b.phase && a.atSec === b.atSec && a.drugId === b.drugId && a.kind === b.kind && a.beforeEndSec === undefined && b.beforeEndSec === undefined;
 export function exampleTimingRationales(plan) {
   const cands = TECHNIQUE_TEMPLATES.filter((t) => t.mode === plan.mode)
-    .map((t) => ({ t, n: plan.steps.filter((s) => t.steps.some((ts) => sameStep(ts, s))).length }))
+    // Fluid steps are common to every template, so they do not count towards choosing one.
+    .map((t) => ({ t, n: plan.steps.filter((s) => s.kind !== 'fluid' && t.steps.some((ts) => sameStep(ts, s))).length }))
     .sort((a, b) => b.n - a.n);
   return plan.steps.map((s) => {
     for (const { t } of cands) { const ts = t.steps.find((x) => x.timingRationale && sameStep(x, s)); if (ts) return ts.timingRationale; }

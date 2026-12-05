@@ -13,7 +13,7 @@
   </div></header>
   <main id="main" class="container">
     <h1>Testing and audit</h1>
-    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>).</p>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
     <nav class="actions" aria-label="On this page">
       <a class="btn" href="#current-results">Current results</a>
@@ -41,7 +41,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Area</th><th scope="col">What runs</th><th scope="col">Latest result</th></tr></thead>
         <tbody>
-          <tr><td>Regression (simulator engine and data)</td><td>450 tests in 38 suites</td><td>450 passed, 0 failed</td></tr>
+          <tr><td>Regression (simulator engine and data)</td><td>464 tests in 39 suites</td><td>464 passed, 0 failed</td></tr>
           <tr><td>Browser end-to-end</td><td>39 tests in a real browser (Playwright, Chromium), including text-contrast checks on both airway screens</td><td>39 passed. The GitHub workflow failed on 3 December and passes again with the fix (<a href="#audit-2026-12-03">finding 1</a>)</td></tr>
           <tr><td>Safety stress (seeded random and hostile inputs)</td><td><code>safety-fuzz-2026-12</code>, also run at ten and twenty-five times its size (<code>FUZZ_SCALE=10</code>, <code>25</code>)</td><td>Pass at 25×: 30,000 drug commands, 75,000 ventilator settings, 10,000 mode limits, 100 automatic runs of 40 min, 45,000 airway actions</td></tr>
           <tr><td>Module syntax</td><td>Every browser module parsed (<code>node --check</code>)</td><td>Pass</td></tr>
@@ -60,7 +60,7 @@
 
     <section class="card" id="test-catalog">
       <h2>Test catalog</h2>
-      <p>The 450 regression tests, by suite. The <a href="TESTING.md">text version</a> describes each suite.</p>
+      <p>The 464 regression tests, by suite. The <a href="TESTING.md">text version</a> describes each suite.</p>
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Suite</th><th scope="col">Tests</th><th scope="col">What it checks</th></tr></thead>
         <tbody>
@@ -69,8 +69,8 @@
           <tr><td>parity</td><td>31</td><td>Same decisions and messages as the Python reference controller</td></tr>
           <tr><td>timing-2026-11</td><td>25</td><td>Drug and phase timing; live timing checks of complete runs</td></tr>
           <tr><td>audit-2026-11</td><td>21</td><td>Regressions for the November clinical and code audits</td></tr>
-          <tr><td>autorun</td><td>20</td><td>Guided and automatic modes never act for the clinician</td></tr>
-          <tr><td>maintenance-prompt-2026-12</td><td>19</td><td>Guided mode pauses with a prompt before the depth alarm when maintenance has not been started, and the prompt never gives a drug, changes the phase, confirms a step or acknowledges an alarm</td></tr>
+          <tr><td>autorun</td><td>22</td><td>Guided and automatic modes never act for the clinician</td></tr>
+          <tr><td>maintenance-prompt-2026-12</td><td>23</td><td>Guided mode pauses with a prompt before the depth alarm when maintenance has not been started, and the prompt never gives a drug, changes the phase, confirms a step or acknowledges an alarm</td></tr>
           <tr><td>palliative</td><td>18</td><td>Palliative and end-of-life dosing, reviews, sedation documentation gate</td></tr>
           <tr><td>final-check-2026-11</td><td>17</td><td>Maintenance-hypnotic lockout and final-check fixes</td></tr>
           <tr><td>interlock-hardening-2026-11</td><td>16</td><td>Interlock holds, sensor fail-safe, suspension, audit log</td></tr>
@@ -91,7 +91,8 @@
           <tr><td>safety-diagrams, debrief-pdf, monitor-summary, published-paths, syntax-check</td><td>10</td><td>Generated diagrams, debrief PDF and worksheets, monitor statistics, no build paths published, module syntax</td></tr>
           <tr><td>tiva-realism-2026-12</td><td>2</td><td>The TIVA example gives premedication, lidocaine just before propofol, a fentanyl increment and two antiemetics, all within label ranges, with no volatile agent or succinylcholine</td></tr>
           <tr><td>gate-timeout-pause-2026-12</td><td>3</td><td>Guided mode pauses once when a transition is still waiting after its time limit, and the pause acts on nothing and confirms no clinician item</td></tr>
-          <tr><td><strong>Total</strong></td><td><strong>450</strong></td><td></td></tr>
+          <tr><td>remifentanil-fluids-2026-12</td><td>8</td><td>Minto 1997 reproduces the published reference values and two label statements; remifentanil label doses and adjustments; refusal rules; plan and live checks; the remifentanil TIVA example runs to completion; every example plan runs lactated Ringer's maintenance</td></tr>
+          <tr><td><strong>Total</strong></td><td><strong>464</strong></td><td></td></tr>
         </tbody>
       </table></div>
       <p>Plus 39 browser end-to-end tests and 81 Python reference-controller tests.</p>
@@ -134,6 +135,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
         <tbody>
+          <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (fourth section)</td><td>Remifentanil added from the ULTIVA label [S57] with the Minto 1997 PK model [S58]; new propofol–remifentanil TIVA example; lactated Ringer's maintenance in every example plan. 464 engine tests, 39 browser tests and a visible-browser click-through pass</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (third section)</td><td>TIVA example realism review: midazolam premedication, dexamethasone, lidocaine 10 mg immediately before propofol, a fentanyl increment in maintenance; rocuronium top-ups stay response-guided. 2 new tests; all suites pass.</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (second section)</td><td>Run screen: side-by-side airway and haemodynamic view (default), clock stop with a message on a new HIGH alarm in manual control, "no infusion · last bolus" in the drug table; guided mode pauses once when a transition waits past its time limit. Every example case run by clicking in a visible browser. 3 new engine tests; all suites pass.</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a></td><td>Guided mode: early prompt (a pause, Resume continues) when maintenance has not been started 2 min after tube confirmation or as the induction dose wears off. It never gives a drug or confirms a step; the HIGH depth alarm is unchanged. 19 new tests; all suites pass.</td></tr>
@@ -196,6 +198,18 @@
       <ul>
         <li><strong>Tests:</strong> 2 new engine tests; a visible-browser click-through (guided, full, delayed maintenance) shows each dose in order and extubation with readiness met. All 450 engine tests, 39 browser tests, 1,812 stress runs and the 10× and 25× safety stress runs pass.</li>
         <li><strong>Limits:</strong> no remifentanil in the library, so no propofol–remifentanil infusion technique; no maintenance crystalloid in the example plans; no clinician review.</li>
+      </ul>
+      <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
+    </section>
+
+    <section class="card" id="change-2026-12-05d">
+      <h2>5 December 2026 — remifentanil and maintenance IV fluids</h2>
+      <p>Remifentanil is in the drug library from the ULTIVA label [S57]: induction 0.5–1 mcg/kg/min with an initial dose of 1 mcg/kg over 60 s, maintenance 0.25 mcg/kg/min (0.05–2), supplemental 1 mcg/kg boluses during maintenance, starting doses halved over 65 years and based on ideal body weight when more than 30% over it. Its kinetics follow the published Minto 1997 model [S58], which reproduces the label's figures of about 2.5 ng/mL per 0.1 mcg/kg/min and a 3–6 min effect-site half-time. A new example plan teaches a propofol–remifentanil TIVA, and every example plan now runs lactated Ringer's maintenance [S47].</p>
+      <ul>
+        <li><strong>Refusals, never actions:</strong> no remifentanil in MAC or before induction; the induction dose needs bag-mask ventilation; a bolus only as the initial dose or during maintenance, over at least 30 s when not intubated, and not within 2 min of the last.</li>
+        <li><strong>Label warnings in the plan and live checks:</strong> a longer-acting analgesic before remifentanil stops; awareness reported under 55 years with propofol at or below 75 mcg/kg/min.</li>
+        <li><strong>Tests:</strong> 8 new engine tests; 464 engine tests, 39 browser tests, 1,812 stress runs, the 10× and 25× safety stress runs and 81 Python tests pass. A visible-browser click-through of the new plan (guided and full) completes, and found one wrong citation, fixed.</li>
+        <li><strong>Limits:</strong> no MAC, nitrous-oxide or postoperative remifentanil dosing; rigidity is prevented by the rules, not modelled; lean body mass is underestimated in severe obesity; no clinician review.</li>
       </ul>
       <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
     </section>
