@@ -15,8 +15,10 @@ if (REAL) {
   // Audit 05l, finding 1: the plan scheduler inside _substep used to call the public action()/administer(),
   // whose depth-advisor refresh then ran mid-substep with dt = 1 on the previous second's index.
   test('DA-R refresh after an action never adds time; none runs inside _substep; card counts and outcomes equal the step-only path (all example plans × seeds 1–20, full-auto)', (t) => {
-    // The tube-confirmation gate changed the timing of the TIVA example.
-    const expected = { ga_healthy: [20, 20], ga_elderly_cad_ckd: [20, 20], tiva_mh: [0, 0], mac_obese_osa: [0, 0],
+    // The tube-confirmation gate changed the timing of the TIVA example. 2026-12 realism review: the TIVA example
+    // gained midazolam premedication, dexamethasone, lidocaine pretreatment and a fentanyl increment; with the
+    // midazolam the index now dips below the GA band in 5 of 20 seeds (0 before), and the card is shown each time.
+    const expected = { ga_healthy: [20, 20], ga_elderly_cad_ckd: [20, 20], tiva_mh: [5, 5], mac_obese_osa: [0, 0],
       prophylaxis_allergy: [20, 20], difficult_airway_osa: [0, 0] };
     const got = {}; let refreshes = 0; let ended = 0;
     for (const tpl of EXAMPLE_PLANS) {
