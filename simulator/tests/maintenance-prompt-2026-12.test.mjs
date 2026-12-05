@@ -131,12 +131,14 @@ test('full demonstration and MAC plans: no maintenance prompt', () => {
   for (const tpl of GA) {
     const { sim, runner } = setup(tpl, { mode: 'full' }); runner.start();
     for (let s = 0; s < 2400 && runner.state === 'running'; s++) { sim.step(1); runner.tick(); }
-    assert.deepEqual(runner.prompts, [], `${tpl.id} full`);
+    assert.deepEqual(runner.prompts, [], `${tpl.id} full`); // full mode: neither prompt kind
   }
   for (const tpl of MAC) {
     const { sim, runner } = setup(tpl); runner.start();
     for (let s = 0; s < 2400 && runner.state === 'running'; s++) { const st = runner.current; if (st && st.gate) runner.approve(st.id); sim.step(1); runner.tick(); }
-    assert.deepEqual(runner.prompts, [], `${tpl.id} guided MAC`);
+    // MAC has no maintenance prompt. (The separate gate-timeout pause may appear here, since this loop never
+    // confirms the WHO time out; it is tested in gate-timeout-pause-2026-12.test.mjs.)
+    assert.deepEqual(runner.prompts.filter((p) => p.kind !== 'gate_timeout'), [], `${tpl.id} guided MAC`);
   }
 });
 

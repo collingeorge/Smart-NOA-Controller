@@ -57,6 +57,7 @@ export function pauseAction(r) {
   if (!r) return '';
   if (r.kind === 'interlock_hold') return 'Review the cause; if appropriate press "Resume hold" (Interlocks panel), then press Resume — or press "Continue with hold latched (this hold only)" to go on with the held infusions at zero.';
   if (r.kind === 'alarm') return 'Review the patient, acknowledge the alarm (Alarms panel), then press Resume.';
+  if (r.kind === 'gate_timeout') return 'Nothing has been given, changed or confirmed. Review the unmet items listed, then press Resume to keep waiting (and complete them yourself), or take over manually. This prompt is not repeated for this step.';
   if (r.kind === 'maintenance_prompt') return 'Nothing has been given or changed. Press Resume to continue; your maintenance plan starts only when you press "Enter maintenance mode". This prompt is not repeated.';
   if (r.kind === 'checklist') return 'Give guideline prophylaxis (button in this panel), then press Resume.';
   if (r.kind === 'clinician_confirm') {
@@ -351,6 +352,10 @@ class AutoRunner {
         this.timeoutWarned = true;
         this.message = `${step.gateLabel}: conditions not met after ${Math.round(step.timeoutSec / 60)} min — ${c.unmet.join('; ')}. Still waiting; take over manually if needed.`;
         this._log(this.message); this._emit('timeout_warning', { unmet: c.unmet });
+        // Pause once (2026-12): at 20x/60x a banner alone scrolls past while the clock runs on. Same pause as the
+        // maintenance prompt: the clock stops, Resume continues waiting. Nothing is given, changed or confirmed.
+        this.prompts.push({ tSec: t, kind: 'gate_timeout', step: step.id, depthIndex: null });
+        this._pause([{ kind: 'gate_timeout', item: step.id, headline: `${step.gateLabel}: still waiting after ${Math.round(step.timeoutSec / 60)} min`, message: this.message }], 'auto');
       }
       return this.status();
     }

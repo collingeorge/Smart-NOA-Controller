@@ -465,6 +465,7 @@ export function renderMonitor(ctx, main) {
       h('div', { class: 'field field--sm' }, h('label', { for: 'ad-value', class: 'label' }, 'Amount / rate'), h('span', { class: 'with-unit' }, adVal, adUnit)),
       adOverWrap, adGive, adConfirm), adInfo, adTeach);
   const fb = h('p', { class: 'feedback', id: 'mon-feedback', role: 'status' });
+  const haltLine = h('p', { class: 'hmi-halt', id: 'mon-halt', hidden: true });
   function feedback(msg, bad = false, warn = false) { fb.textContent = msg; fb.className = `feedback ${bad ? 'feedback--bad' : warn ? 'feedback--warn' : 'feedback--ok'}`; }
   const drugPanel = h('section', { class: 'hmi-panel hmi-panel--wide', 'aria-labelledby': 'mon-drugs-h' }, h('h3', { id: 'mon-drugs-h' }, 'Drugs & infusions'), drugEmpty, drugTable, adminForm);
 
@@ -576,7 +577,7 @@ export function renderMonitor(ctx, main) {
   const autoCtlRow = h('div', { class: 'btn-row', id: 'auto-ctl-row' }, autoPause, autoResume, autoTake);
   const autoPanel = h('section', { class: 'hmi-panel auto-panel', id: 'auto-panel', 'aria-labelledby': 'auto-h', 'data-auto-safe': 'auto-panel' },
     h('h3', { id: 'auto-h' }, 'Guided & automatic modes'), autoBanner,
-    h('p', { class: 'hint hint--hmi', id: 'auto-intro' }, `Use the patient and plan already entered (doses are not changed) and start the case from 00:00. Guided mode runs each phase from your plan and waits for you at every transition; the full demonstration walks the same sequence on fixed timings. Both pause for an interlock hold or a HIGH-priority alarm (never clearing or acknowledging it), never extubate unless the readiness checklist is met, and end as soon as you use any manual control. In a general anaesthetic, guided mode also pauses once if you have not started maintenance 2 min after confirming the tube, and once as the induction dose wears off (depth index rising to 55) before maintenance; it never starts maintenance for you. Every step is logged (log kind "auto").`),
+    h('p', { class: 'hint hint--hmi', id: 'auto-intro' }, `Use the patient and plan already entered (doses are not changed) and start the case from 00:00. Guided mode runs each phase from your plan and waits for you at every transition; the full demonstration walks the same sequence on fixed timings. Both pause for an interlock hold or a HIGH-priority alarm (never clearing or acknowledging it), never extubate unless the readiness checklist is met, and end as soon as you use any manual control. In a general anaesthetic, guided mode also pauses once if you have not started maintenance 2 min after confirming the tube, and once as the induction dose wears off (depth index rising to 55) before maintenance; it never starts maintenance for you. A transition still waiting after its time limit (for example "Start procedure" after 15 min) pauses guided mode once and lists what is missing; it never completes those items for you. Every step is logged (log kind "auto").`),
     autoStartRow, autoSuspendNote, autoStatus, nextGuidedAction, autoPaused, autoCtlRow, autoCountdown, decisionPrompt, autoGate, autoCk, autoUnmet, advAuto.el, depthAuto.el, autoTimingBox, autoSeq);
   const startAuto = (mode) => {
     if (sim.core && sim.core.suspended) { feedback(SUSPENDED_START_MESSAGE, true); announce(SUSPENDED_START_MESSAGE, true); render(true); return; }
@@ -764,7 +765,8 @@ export function renderMonitor(ctx, main) {
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Playback' }, playBtn, stepBtns),
         h('div', { class: 'hmi-toolbar__group', role: 'group', 'aria-label': 'Speed' }, h('span', { class: 'label' }, 'Speed'), speedBtns),
         viewGroup,
-        h('div', { class: 'hmi-toolbar__group' }, ilBadge, restartBtn)),
+        h('div', { class: 'hmi-toolbar__group' }, ilBadge, restartBtn),
+        haltLine),
       fb, susBanner, holdBanner, autoPanel, advRun.el, depthRun.el,
       h('div', { class: 'hmi-split', id: 'hmi-split' },
         h('div', { class: 'hmi-split__col hmi-split__col--airway', id: 'hmi-col-airway' }, awView.el),
@@ -787,6 +789,7 @@ export function renderMonitor(ctx, main) {
 
   // ---------------- behaviour
   function setPlaying(p, quiet = false) {
+    if (p) { haltLine.hidden = true; haltLine.textContent = ''; }
     run.playing = p; if (p) sim.play(); else sim.pause();
     playBtn.textContent = p ? '❚❚ Pause' : '▶ Play'; playBtn.setAttribute('aria-pressed', String(p));
     if (p) { lastTs = null; if (!raf) raf = requestAnimationFrame(frame); }
@@ -838,6 +841,8 @@ export function renderMonitor(ctx, main) {
     setPlaying(false, true);
     const msg = `Clock stopped — new HIGH alarm: ${a.message}. Nothing has been given or changed. Review the patient, then press Play to continue.`;
     feedback(msg, true); announce(msg, true);
+    // Also in the toolbar (sticky in the side-by-side view), so it is on screen wherever the user has scrolled.
+    haltLine.textContent = msg; haltLine.hidden = false;
     return true;
   }
   function frame(ts) {
