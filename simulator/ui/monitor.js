@@ -1,5 +1,5 @@
 // Step 4 — Run: HMI monitor dashboard driving sim.step() from requestAnimationFrame.
-import { h, clear, setText, fmtClock, fmtNum, isNum, announce, reconcileKeyed, setChildrenIf, fill, add } from './dom.js';
+import { h, clear, setText, fmtClock, fmtNum, isNum, announce, reconcileKeyed, setChildrenIf, fill, add, focusJumpHandler } from './dom.js';
 import { recommend, regimenKeyForPhase } from '../engine/dosing.js';
 import { SCENARIOS } from '../data/scenarios.js';
 import { drawChart, SERIES_COLORS, WINDOW_SEC } from './charts.js';
@@ -84,7 +84,7 @@ export function renderMonitor(ctx, main) {
     tiles[key] = { el, val, sub, alarm };
     return el;
   };
-  const tileGrid = h('div', { class: 'tiles', id: 'mon-tiles' },
+  const tileGrid = h('div', { class: 'tiles', id: 'mon-tiles', role: 'group', 'aria-label': 'Vital signs' },
     tile('hr', 'HR', '/min', 'tile--hr'), tile('bp', 'BP (MAP)', 'mmHg', 'tile--bp'), tile('spo2', 'SpO2', '%', 'tile--spo2'),
     tile('rr', 'RR', '/min'), tile('etco2', 'EtCO2', 'mmHg'), tile('depth', DEPTH_LABEL, '0–100', 'tile--depth'),
     tile('tof', 'TOF', ''), tile('mac', 'Total MAC', ''), tile('fio2', 'FiO2', ''));
@@ -124,7 +124,7 @@ export function renderMonitor(ctx, main) {
     h('div', { class: 'glance__row' }, h('span', { class: 'glance__item' }, gl.clock, ' ', gl.phase),
       glItem('hr', 'HR'), glItem('map', 'MAP'), glItem('spo2', 'SpO2'), glItem('etco2', 'EtCO2'), glItem('depth', 'Depth')),
     gl.alarm, gl.next,
-    h('nav', { class: 'glance__nav', 'aria-label': 'Jump to Run panels' },
+    h('nav', { class: 'glance__nav', 'aria-label': 'Jump to Run panels', onclick: focusJumpHandler() },
       jump('#auto-panel', 'Guided'), jump('#mon-tiles', 'Vitals'), jump('#mon-alarms-panel', 'Alarms'), jump('#mon-drugs-panel', 'Drugs'),
       jump('#mon-phase-panel', 'Phase'), jump('#mon-airway-panel', 'Airway'), jump('#mon-fluids-panel', 'Fluids'), jump('#mon-log-panel', 'Log')));
   let alarmSig = '';

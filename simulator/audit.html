@@ -13,7 +13,7 @@
   </div></header>
   <main id="main" class="container">
     <h1>Testing and audit</h1>
-    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>); the layout was revised after a usability review (<a href="#change-2026-12-05e">details</a>).</p>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 5 December 2026: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>); the layout was revised after a usability review (<a href="#change-2026-12-05e">details</a>) and its section links now move keyboard focus (<a href="#change-2026-12-05f">details</a>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
     <nav class="actions" aria-label="On this page">
       <a class="btn" href="#current-results">Current results</a>
@@ -135,6 +135,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
         <tbody>
+          <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (sixth section)</td><td>Usability retest of the live site: Run summary strip and Debrief section links now move keyboard focus to the heading they scroll to. Browser test extended; 464 engine tests and 40 browser tests pass</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (fifth section)</td><td>Layout revised after a usability review: guided start first on Patient, a read-only Run summary strip that stays in view, named pause controls, guided-case notes on Assessment and Plan, Debrief exports at the top. 1 new browser test; 464 engine tests and 40 browser tests pass</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (fourth section)</td><td>Remifentanil added from the ULTIVA label [S57] with the Minto 1997 PK model [S58]; new propofol–remifentanil TIVA example; lactated Ringer's maintenance in every example plan. 464 engine tests, 39 browser tests and a visible-browser click-through pass</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (third section)</td><td>TIVA example realism review: midazolam premedication, dexamethasone, lidocaine 10 mg immediately before propofol, a fentanyl increment in maintenance; rocuronium top-ups stay response-guided. 2 new tests; all suites pass.</td></tr>
@@ -199,6 +200,17 @@
       <ul>
         <li><strong>Tests:</strong> 2 new engine tests; a visible-browser click-through (guided, full, delayed maintenance) shows each dose in order and extubation with readiness met. All 450 engine tests, 39 browser tests, 1,812 stress runs and the 10× and 25× safety stress runs pass.</li>
         <li><strong>Limits:</strong> no remifentanil in the library, so no propofol–remifentanil infusion technique; no maintenance crystalloid in the example plans; no clinician review.</li>
+      </ul>
+      <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
+    </section>
+
+    <section class="card" id="change-2026-12-05f">
+      <h2>5 December 2026 — section links move keyboard focus</h2>
+      <p>A retest of the live site after the layout change rated it 8/10 on look, intuitiveness, ease of use and accessibility, and asked for one fix: pressing Enter on a Run summary-strip link (for example "Alarms") scrolled to the panel but did not visibly move keyboard focus there. On a phone the Alarms panel is more than 8,000 px down the page.</p>
+      <ul>
+        <li><strong>Change:</strong> the strip's links and the Debrief section links now scroll to the section and move focus to its heading (the vital-signs group for "Vitals"), with a visible focus outline. Navigation only; they still cannot give a drug, confirm a step or acknowledge an alarm, and they do not end guided mode.</li>
+        <li><strong>Tests:</strong> the usability browser test now presses Enter on the Alarms, Drugs and Guided links at 1440 and 390 px and checks focus lands on the heading in view, and on a Debrief link. 464 engine tests and 40 browser tests pass.</li>
+        <li><strong>Not retested:</strong> screen-reader announcements and every alarm state.</li>
       </ul>
       <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
     </section>
