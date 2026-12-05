@@ -524,7 +524,10 @@ select.input { padding-right: 1.8rem; }
 .glance__nav { display: flex; gap: .25rem .9rem; flex-wrap: wrap; margin-top: .3rem; font-size: .88rem; }
 .glance__jump { color: var(--hmi-ink); text-decoration: underline; text-underline-offset: 2px; display: inline-block; min-height: 24px; line-height: 24px; }
 .glance__jump:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-/* In-page jumps land below the sticky banner and strip. */
+/* In-page jumps land below the sticky simulation banner (outside Run, e.g. the Debrief section links; 07f deploy
+   check found the Debrief Alarms heading under the banner) ... */
+main [id] { scroll-margin-top: calc(var(--sim-banner-h, 2.5rem) + .75rem); }
+/* ... and on Run, also below the sticky strip. */
 .hmi [id] { scroll-margin-top: calc(var(--sim-banner-h, 0px) + var(--hmi-sticky-h, 9rem) + .5rem); }
 /* The toolbar + strip wrapper only takes part in layout where it is sticky as a whole (side by side, >= 1200 px);
    elsewhere the strip alone sticks, so the wrapper must not become its containing block. */
