@@ -11,7 +11,7 @@ const CLASSES = new Set(['hypnotic', 'opioid', 'nmb', 'reversal', 'alpha2', 'nmd
   'vasopressor', 'anticholinergic', 'benzodiazepine', 'volatile', 'gas', 'nsaid', 'analgesic']);
 const AMOUNT_UNITS = new Set(['mg', 'mcg', 'units', '%']);
 const REGIMEN_KEYS = new Set(['premed', 'sedation_minimal', 'sedation_moderate', 'sedation_deep',
-  'induction', 'maintenance', 'emergence', 'rescue', 'rescue_iv', 'pretreatment']);
+  'induction', 'maintenance', 'emergence', 'rescue', 'rescue_iv', 'pretreatment', 'supplemental']);
 const KINDS = new Set(['bolus', 'infusion', 'inhaled']);
 const SCALARS = new Set(['TBW', 'IBW', 'LBW', 'ABW']);
 
@@ -28,7 +28,7 @@ function checkToken(tok, { extended }) {
   if (m) return ids[m[1]].has(m[2]) ? null : `unknown ${m[1]} id "${m[2]}"`;
   if (/^egfr<=?\d+(\.\d+)?$/.test(tok)) return null;
   if (/^age>=\d+$/.test(tok)) return null;
-  if (extended && (/^asa>=[1-5]$/.test(tok) || /^weight<\d+(\.\d+)?$/.test(tok))) return null;
+  if (extended && (/^asa>=[1-5]$/.test(tok) || /^weight<\d+(\.\d+)?$/.test(tok) || /^ibwpct>\d+$/.test(tok))) return null;
   return `invalid when token "${tok}"`;
 }
 
@@ -90,7 +90,7 @@ test('every drug has id/name/cls/amountUnit and unique id', () => {
     assert.ok(d.name, `${d.id}.name`);
     assert.ok(CLASSES.has(d.cls), `${d.id}.cls ${d.cls}`);
     assert.ok(AMOUNT_UNITS.has(d.amountUnit), `${d.id}.amountUnit ${d.amountUnit}`);
-    assert.ok(['marsh', 'eleveld', 'calibrated'].includes(d.pkModel), `${d.id}.pkModel`);
+    assert.ok(['marsh', 'eleveld', 'minto', 'calibrated'].includes(d.pkModel), `${d.id}.pkModel`);
     if (d.pkModelFallback !== undefined) assert.equal(d.pkModelFallback, 'calibrated', `${d.id}.pkModelFallback`);
     if (d.concentration !== null && d.concentration !== undefined) {
       assert.ok(d.concentration.value > 0 && d.concentration.unit, `${d.id}.concentration`);
@@ -120,7 +120,7 @@ test('regimens: valid keys, kinds, scalars, ranges and sources', () => {
       for (const [i, a] of (r.adjust || []).entries()) {
         const AL = `${L}.adjust[${i}]`;
         assert.equal(typeof a.when, 'string', `${AL}.when`);
-        for (const tok of a.when.split('|')) {
+        for (const tok of a.when.split(/[|&]/)) {
           const err = checkToken(tok, { extended: true });
           assert.equal(err, null, `${AL}: ${err}`);
         }

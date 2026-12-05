@@ -313,7 +313,7 @@ test('G4 full demonstration pauses for sedation below target and never titrates 
 test('G5 example-plan steps carry a "Why this time" rationale (matching template step, else the example-plan convention)', () => {
   for (const tpl of EXAMPLE_PLANS) for (const s of tpl.steps) { assert.ok(s.timingRationale && s.timingRationale.text, `${tpl.id} ${s.drugId}`); assert.ok(s.timingRationale.provenance); }
   const osaPlan = EXAMPLE_PLANS.find((x) => x.id === 'mac_obese_osa');
-  assert.match(osaPlan.steps[1].timingRationale.text, /4 min after the midazolam/);
+  assert.match(osaPlan.steps.find((s) => s.drugId === 'propofol' && s.kind === 'infusion').timingRationale.text, /4 min after the midazolam/);
   const eld = EXAMPLE_PLANS.find((x) => x.id === 'ga_elderly_cad_ckd');
   assert.deepEqual(eld.steps.find((s) => s.drugId === 'phenylephrine').timingRationale, EXAMPLE_TIMING_FALLBACK);
   const { plan } = buildPlan(osaPlan, P('obese_osa'), REAL);

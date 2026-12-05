@@ -361,6 +361,11 @@ export function renderPlan(ctx, main) {
       const lido = lib.DRUGS.find((d) => d.id === 'lidocaine' && d.regimens && d.regimens.pretreatment);
       if (lido) { const rec = recommend(patient, 'pretreatment', 'lidocaine', lib); add(sel, h('optgroup', { label: 'Pretreatment (before propofol)' }, h('option', { value: 'lidocaine|pretreatment', disabled: rec.locked }, `Lidocaine pretreatment (propofol injection pain)${rec.locked ? ' — LOCKED' : ''}`))); }
     }
+    // Supplemental boluses during maintenance (remifentanil label: IV bolus only during the maintenance of GA).
+    if (ph === 'maintenance' && plan.mode !== 'MAC') {
+      const sup = lib.DRUGS.filter((d) => d.regimens && d.regimens.supplemental).map((d) => ({ d, rec: recommend(patient, 'supplemental', d.id, lib) }));
+      if (sup.length) add(sel, h('optgroup', { label: 'Supplemental bolus (maintenance)' }, sup.map(({ d, rec }) => h('option', { value: `${d.id}|supplemental`, disabled: rec.locked }, `${d.name} supplemental bolus${rec.locked ? ' — LOCKED for this patient' : ''}`))));
+    }
     const addBtn = h('button', { type: 'button', class: 'btn', id: `pl-add-${ph}` }, 'Add');
     addBtn.addEventListener('click', () => {
       if (!sel.value) { sel.focus(); announce('Choose a drug first.'); return; }

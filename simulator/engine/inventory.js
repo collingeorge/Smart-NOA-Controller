@@ -23,7 +23,7 @@
 
 import { getDrug, listDrugs, findSourceId } from './library.js';
 import {
-  ELEVELD_2018, MARSH_1991, GENERIC_ILLUSTRATIVE, CALIBRATED_V1_PER_KG, PERIPHERAL_RATIO, VOLATILE_DEFAULTS, VOLATILE_TAU_MIN,
+  ELEVELD_2018, MINTO_1997, MARSH_1991, GENERIC_ILLUSTRATIVE, CALIBRATED_V1_PER_KG, PERIPHERAL_RATIO, VOLATILE_DEFAULTS, VOLATILE_TAU_MIN,
   ILLUSTRATIVE_PK, ROUTE_KA_ILLUSTRATIVE, ROUTE_PERFUSION_ILLUSTRATIVE, ILLUSTRATIVE_TIMING_FILL, MIN_ELIM_FRACTION, FALLBACK_SEVO_MAC40, fitCalibrated, isInhaled,
 } from './pk.js';
 import { PROFILES, PATIENT_MODS } from './pd.js';
@@ -72,6 +72,23 @@ export function buildParameterInventory({ lib, models = {}, fluidModel, mw, minF
       }
       pk('PD normalisation: induction bolus for reference Ce', 2, 'mg/kg', AUTHOR, [], 'Ce normalised to the peak Ce of the default induction bolus in the reference individual; the depth index PD is illustrative (not the Eleveld BIS model).');
       pk('verification: reference-individual reproduction', 'V1 6.28 L, V2 25.5 L, V3 273 L, CL 1.79, Q2 1.83, Q3 1.11 L/min, ke0 0.146/min', '', 'published_model', src, 'Implementation verification (tests/models.test.mjs) — not validation of the simulator.', { verification: true });
+      continue;
+    }
+    if (d.pkModel === 'minto') {
+      const src = (d.pkModelInfo && d.pkModelInfo.sources) || [];
+      const M = MINTO_1997;
+      for (const [k, arr, u] of [['V1', M.V1, 'L'], ['V2', M.V2, 'L'], ['CL', M.CL, 'L/min'], ['Q2', M.Q2, 'L/min'], ['Q3', M.Q3, 'L/min'], ['ke0', M.KE0, '1/min']]) {
+        pk(`Minto ${k} (40 y, LBM 55 kg)`, arr[0], u, 'published_model', src, `Minto 1997: ${k} = ${arr[0]} ${arr[1] < 0 ? '−' : '+'} ${Math.abs(arr[1])}(age−40)${arr.length > 2 ? ` + ${arr[2]}(LBM−55)` : ''} (transcription verified against three open-source implementations; see SOURCES.md).`);
+      }
+      pk('Minto V3', M.V3, 'L', 'published_model', src, 'Minto 1997: fixed peripheral volume.');
+      pk('Minto lean body mass', 'James formula', '', 'published_model', src, 'Male 1.1·TBW − 128·(TBW/height)², female 1.07·TBW − 148·(TBW/height)²; underestimates LBM in severe obesity (stated limitation).');
+      const m = models[d.id];
+      if (m && m.type === 'minto') {
+        const e = m.params;
+        for (const [k, u] of [['v1', 'L'], ['v2', 'L'], ['v3', 'L'], ['cl', 'L/min'], ['q2', 'L/min'], ['q3', 'L/min'], ['ke0', '1/min']]) pk(`patient ${k.toUpperCase()}`, e[k], u, 'published_model', src, 'Minto equations at this patient\'s age and James lean body mass.');
+      }
+      pk('PD normalisation: maintenance rate for reference Ce', 0.25, 'mcg/kg/min', AUTHOR, [], 'Ce normalised to the steady-state Ce of the label maintenance rate in the Minto reference individual (70 kg); the depth/haemodynamic PD is the illustrative opioid profile (not the Minto EEG model).');
+      pk('verification: reference-individual reproduction', 'V1 5.1 L, V2 9.82 L, V3 5.42 L, CL 2.6, Q2 2.05, Q3 0.076 L/min, ke0 0.595/min', '', 'published_model', src, 'Implementation verification (tests/remifentanil-fluids-2026-12.test.mjs) — not validation of the simulator.');
       continue;
     }
     if (d.pkModel === 'marsh') {

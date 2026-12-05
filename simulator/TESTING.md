@@ -14,7 +14,7 @@ Last updated: 5 December 2026. Latest changes: guided mode's early maintenance p
 
 | Area | What runs | Latest result |
 |---|---|---|
-| Regression (web simulator) | `node --test tests/*.test.mjs`: 450 tests in 38 suites | 450 passed, 0 failed (5 Dec 2026) |
+| Regression (web simulator) | `node --test tests/*.test.mjs`: 464 tests in 39 suites | 464 passed, 0 failed (5 Dec 2026) |
 | Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 39 tests, including WCAG 2.2 AA text-contrast checks on both airway screens and (5 Dec 2026) the side-by-side Run view, its sticky toolbar and the manual clock stop on a new HIGH alarm | 39 passed (5 Dec 2026). In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
 | Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
 | Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` and `25` | Pass: at twenty-five times its size, 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 ventilation-mode limits, 100 automatic runs of 40 min with random emergencies, 45,000 airway actions |
@@ -40,9 +40,9 @@ Last updated: 5 December 2026. Latest changes: guided mode's early maintenance p
 | `parity.test.mjs` | 31 | Identical decisions and messages to the Python reference controller (`smart_noa_controller.py`, `config.yaml`) |
 | `timing-2026-11.test.mjs` | 25 | Loading to maintenance, induction order, premedication to induction, live timing checks of complete runs |
 | `audit-2026-11.test.mjs` | 21 | Regressions for the November clinical and code audits |
-| `autorun.test.mjs` | 20 | Guided and automatic modes: gates, pauses, never acting for the clinician |
+| `autorun.test.mjs` | 22 | Guided and automatic modes: gates, pauses, never acting for the clinician |
 | `palliative.test.mjs` | 18 | Palliative pain and end-of-life modules: dosing, renal rules, reviews, sedation documentation gate, exclusions |
-| `maintenance-prompt-2026-12.test.mjs` | 19 | Guided mode: early prompt (a pause) before the depth alarm when maintenance has not been started; never gives a drug, changes the phase, confirms a step or acknowledges an alarm |
+| `maintenance-prompt-2026-12.test.mjs` | 23 | Guided mode: early prompt (a pause) before the depth alarm when maintenance has not been started; never gives a drug, changes the phase, confirms a step or acknowledges an alarm |
 | `final-check-2026-11.test.mjs` | 17 | Maintenance-hypnotic lockout gap and other final-check fixes |
 | `interlock-hardening-2026-11.test.mjs` | 16 | Interlock holds: release, plausibility and sudden-drop checks, suspension, audit log |
 | `rescue-2026-11.test.mjs` | 16 | Advisory haemodynamic rescue: never gives a vasopressor by itself |
@@ -73,7 +73,8 @@ Last updated: 5 December 2026. Latest changes: guided mode's early maintenance p
 | `monitor-summary.test.mjs` | 1 | Time-weighted monitor statistics |
 | `published-paths.test.mjs` | 1 | No build-machine paths in published files |
 | `syntax-check.test.mjs` | 1 | Every browser module parses |
-| **Total** | **450** | |
+| `remifentanil-fluids-2026-12.test.mjs` | 8 | Minto 1997 reproduces the published reference values and the label's ≈2.5 ng/mL per 0.1 mcg/kg/min and 3–6 min effect-site half-time; remifentanil label doses, >65 y and IBW adjustments; refusal rules (MAC, pre-op, mask ventilation, bolus phase and speed, 2-min repeat); plan and live checks (analgesia before stop, awareness with propofol ≤ 75 mcg/kg/min); the remifentanil TIVA example completes; every example plan runs lactated Ringer's maintenance |
+| **Total** | **464** | |
 
 ### Safety tests
 

@@ -149,11 +149,35 @@ for (const exercise of assessmentCases) {
 // [S13]; a fixed 15 min after maintenance begins is a simulator stand-in for that judgement (convention).
 const FENTANYL_INCREMENT_WHY = Object.freeze({ text: 'Fentanyl increment 15 min into maintenance. Label: moderate-dose increments of 25–100 mcg given when indicated by response [S13]; the fixed time stands in for the clinician\'s judgement (simulator convention). Give more, earlier or later as the patient\'s response indicates.', provenance: 'simulator convention', sources: Object.freeze(['S13']) });
 
+// Maintenance crystalloid in the example plans (2026-12): lactated Ringer's at the simulator default rate, started
+// in pre-op holding (GA) or at the start of sedation (MAC) and continued until changed, as in the technique
+// templates (data/templates.js WHY.fluid). The labels give no fixed dose; rate and start are simulator conventions.
+// EXAMPLE_FLUID_DEFAULT_ML_H equals engine/sim.js FLUID_MODEL.MAINTENANCE_DEFAULT_ML_H (a test keeps them equal; it is
+// repeated here because sim.js imports this module).
+export const EXAMPLE_FLUID_DEFAULT_ML_H = 100;
+const LR_MAINT = (phase) => ({ phase, atSec: 0, kind: 'fluid', fluidId: 'lactated_ringers', rate: 'default',
+  ...(phase === 'sedation' ? { timingRationale: Object.freeze({ text: 'Maintenance crystalloid started at the start of sedation and continued until changed (rate and start are simulator conventions; the labels give no fixed dose).', provenance: 'simulator convention', sources: Object.freeze(['S47']) }) } : {}) });
+
+// Propofol–remifentanil TIVA (2026-12). Remifentanil label [S57]: induction infusion 0.5–1 mcg/kg/min with a hypnotic,
+// with an initial dose of 1 mcg/kg over 30–60 s when intubation is less than 8 min after the infusion starts;
+// maintenance with propofol 0.25 mcg/kg/min (0.05–2); no residual analgesia 5–10 min after it stops, so a
+// longer-acting analgesic is given first.
+const REMI = Object.freeze({
+  induction: Object.freeze({ text: 'Remifentanil started at induction: initial dose 1 mcg/kg over 60 s (intubation is planned within 8 min of the infusion starting), then the induction infusion when the initial dose ends. Label: induction 0.5–1 mcg/kg/min with a hypnotic or volatile agent; not the sole induction agent [S57]. Starting it before the hypnotic is a simulator convention.', provenance: 'fda_label', sources: Object.freeze(['S57']) }),
+  lidocaine: Object.freeze({ text: 'Lidocaine 10 mg immediately before propofol (propofol label: prior IV lidocaine reduces injection pain [S11]); the 10-s gap is a simulator convention.', provenance: 'fda_label', sources: Object.freeze(['S11']) }),
+  propofol: Object.freeze({ text: 'Propofol 2 min after remifentanil starts, when the initial dose has ended and remifentanil is near its effect site (label: blood-brain equilibration half-time 1 ± 1 min [S57]). The 2-min interval is a simulator convention.', provenance: 'simulator convention', sources: Object.freeze(['S57', 'S11']) }),
+  rocuronium: Object.freeze({ text: 'Rocuronium after loss of consciousness (propofol label onset about 40 s [S11]); 60 s is a simulator convention.', provenance: 'simulator convention', sources: Object.freeze(['S11', 'S12']) }),
+  maintenance: Object.freeze({ text: 'Remifentanil maintenance with propofol 100–200 mcg/kg/min: 0.25 mcg/kg/min, range 0.05–2, titrated every 2 to 5 min; supplemental 1 mcg/kg boluses for light anaesthesia or intense surgical stress [S57].', provenance: 'fda_label', sources: Object.freeze(['S57']) }),
+  analgesia: Object.freeze({ text: 'Longer-acting opioid given before remifentanil stops. Label: no residual analgesic activity within 5 to 10 min after discontinuation; alternative analgesics should be given before discontinuation when postoperative pain is anticipated [S57]. Fentanyl increment 25–100 mcg [S13]; the dose and the time are simulator conventions.', provenance: 'fda_label', sources: Object.freeze(['S57', 'S13']) }),
+  stop: Object.freeze({ text: 'Remifentanil and propofol stopped together at the end of surgery, after the longer-acting analgesic. Label: rapid offset; respiratory depression and analgesia dissipate within minutes [S57]. Timing = simulator convention.', provenance: 'simulator convention', sources: Object.freeze(['S57']) }),
+});
+
 const EXAMPLE_PLANS_RAW = [
   {
     id: 'ga_healthy', label: 'GA: propofol / fentanyl / rocuronium + sevoflurane', patientId: 'healthy_adult', mode: 'GA', sedationTarget: null,
     steps: [
       { phase: 'premed', atSec: 0, drugId: 'auto', kind: 'antibiotic' },
+      LR_MAINT('premed'),
       { phase: 'premed', atSec: 0, drugId: 'midazolam', regimenKey: 'premed', kind: 'bolus' },
       { phase: 'induction', atSec: 0, drugId: 'fentanyl', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'induction', atSec: 0, drugId: 'dexamethasone', regimenKey: 'induction', kind: 'bolus' },
@@ -170,6 +194,7 @@ const EXAMPLE_PLANS_RAW = [
     id: 'ga_elderly_cad_ckd', label: 'GA: elderly CAD/CKD — reduced propofol, sevoflurane, phenylephrine available', patientId: 'elderly_cad_ckd', mode: 'GA', sedationTarget: null,
     steps: [
       { phase: 'premed', atSec: 0, drugId: 'auto', kind: 'antibiotic' },
+      LR_MAINT('premed'),
       { phase: 'induction', atSec: 0, drugId: 'fentanyl', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'induction', atSec: 180, drugId: 'propofol', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'induction', atSec: 240, drugId: 'rocuronium', regimenKey: 'induction', kind: 'bolus' },
@@ -183,6 +208,7 @@ const EXAMPLE_PLANS_RAW = [
   {
     id: 'mac_obese_osa', label: 'MAC moderate sedation: obese OSA — midazolam + propofol infusion', patientId: 'obese_osa', mode: 'MAC', sedationTarget: 'moderate',
     steps: [
+      LR_MAINT('sedation'),
       { phase: 'sedation', atSec: 0, drugId: 'midazolam', regimenKey: 'sedation_moderate', kind: 'bolus' },
       { phase: 'sedation', atSec: 240, drugId: 'propofol', regimenKey: 'sedation_moderate', kind: 'infusion' }, // after midazolam over ≥ 2 min + ≥ 2 min to evaluate (S17, S32; timing cross-check 2026-11)
       { phase: 'emergence', atSec: 0, drugId: 'propofol', kind: 'stop' },
@@ -197,6 +223,7 @@ const EXAMPLE_PLANS_RAW = [
     // prior dose (TOF), not to a clock.
     steps: [
       { phase: 'premed', atSec: 0, drugId: 'auto', kind: 'antibiotic' },
+      LR_MAINT('premed'),
       { phase: 'premed', atSec: 0, drugId: 'midazolam', regimenKey: 'premed', kind: 'bolus' },
       { phase: 'induction', atSec: 0, drugId: 'fentanyl', regimenKey: 'induction', kind: 'bolus' },
       { phase: 'induction', atSec: 0, drugId: 'dexamethasone', regimenKey: 'induction', kind: 'bolus' },
@@ -206,6 +233,27 @@ const EXAMPLE_PLANS_RAW = [
       { phase: 'maintenance', atSec: 0, drugId: 'propofol', regimenKey: 'maintenance', kind: 'infusion' },
       { phase: 'maintenance', atSec: 900, drugId: 'fentanyl', regimenKey: 'maintenance', kind: 'bolus', timingRationale: FENTANYL_INCREMENT_WHY },
       { phase: 'emergence', atSec: 0, drugId: 'propofol', kind: 'stop' },
+      { phase: 'emergence', atSec: 0, drugId: 'ondansetron', regimenKey: 'emergence', kind: 'bolus' },
+      { phase: 'emergence', atSec: 30, drugId: 'sugammadex', regimenKey: 'emergence', kind: 'bolus' },
+    ],
+  },
+  {
+    id: 'tiva_remi', label: 'TIVA: propofol + remifentanil infusions — healthy adult', patientId: 'healthy_adult', mode: 'GA', sedationTarget: null,
+    // 2026-12: teaches a propofol–remifentanil TIVA (remifentanil label [S57]; Minto 1997 PK [S58]).
+    steps: [
+      { phase: 'premed', atSec: 0, drugId: 'auto', kind: 'antibiotic' },
+      LR_MAINT('premed'),
+      { phase: 'premed', atSec: 0, drugId: 'midazolam', regimenKey: 'premed', kind: 'bolus' },
+      { phase: 'induction', atSec: 0, drugId: 'remifentanil', regimenKey: 'induction', kind: 'infusion', timingRationale: REMI.induction },
+      { phase: 'induction', atSec: 0, drugId: 'dexamethasone', regimenKey: 'induction', kind: 'bolus' },
+      { phase: 'induction', atSec: 110, drugId: 'lidocaine', regimenKey: 'pretreatment', kind: 'bolus', timingRationale: REMI.lidocaine },
+      { phase: 'induction', atSec: 120, drugId: 'propofol', regimenKey: 'induction', kind: 'bolus', timingRationale: REMI.propofol },
+      { phase: 'induction', atSec: 180, drugId: 'rocuronium', regimenKey: 'induction', kind: 'bolus', timingRationale: REMI.rocuronium },
+      { phase: 'maintenance', atSec: 0, drugId: 'propofol', regimenKey: 'maintenance', kind: 'infusion' },
+      { phase: 'maintenance', atSec: 0, drugId: 'remifentanil', regimenKey: 'maintenance', kind: 'infusion', timingRationale: REMI.maintenance },
+      { phase: 'emergence', atSec: 0, drugId: 'fentanyl', regimenKey: 'maintenance', kind: 'bolus', timingRationale: REMI.analgesia },
+      { phase: 'emergence', atSec: 0, drugId: 'propofol', kind: 'stop' },
+      { phase: 'emergence', atSec: 0, drugId: 'remifentanil', kind: 'stop', timingRationale: REMI.stop },
       { phase: 'emergence', atSec: 0, drugId: 'ondansetron', regimenKey: 'emergence', kind: 'bolus' },
       { phase: 'emergence', atSec: 30, drugId: 'sugammadex', regimenKey: 'emergence', kind: 'bolus' },
     ],
@@ -223,7 +271,8 @@ export const EXAMPLE_TIMING_FALLBACK = Object.freeze({ text: 'Example plan timin
 const sameStep = (a, b) => a.phase === b.phase && a.atSec === b.atSec && a.drugId === b.drugId && a.kind === b.kind && a.beforeEndSec === undefined && b.beforeEndSec === undefined;
 export function exampleTimingRationales(plan) {
   const cands = TECHNIQUE_TEMPLATES.filter((t) => t.mode === plan.mode)
-    .map((t) => ({ t, n: plan.steps.filter((s) => t.steps.some((ts) => sameStep(ts, s))).length }))
+    // Fluid steps are common to every template, so they do not count towards choosing one.
+    .map((t) => ({ t, n: plan.steps.filter((s) => s.kind !== 'fluid' && t.steps.some((ts) => sameStep(ts, s))).length }))
     .sort((a, b) => b.n - a.n);
   return plan.steps.map((s) => {
     for (const { t } of cands) { const ts = t.steps.find((x) => x.timingRationale && sameStep(x, s)); if (ts) return ts.timingRationale; }
@@ -260,7 +309,7 @@ export function buildPlan(template, patient, library = null, options = {}) {
     if (s.kind === 'fluid' || s.kind === 'fluid_bolus') {
       const f = getFluid(library, s.fluidId);
       if (!f) { skipped.push({ drugId: s.fluidId, reason: 'Fluid not in library' }); continue; }
-      const rate = s.rate === 'default' ? options.fluidDefaultMlH : s.rate;
+      const rate = s.rate === 'default' ? (options.fluidDefaultMlH ?? EXAMPLE_FLUID_DEFAULT_ML_H) : s.rate;
       if (s.kind === 'fluid') {
         if (!(typeof rate === 'number' && Number.isFinite(rate) && rate >= 0)) { skipped.push({ drugId: s.fluidId, reason: 'No maintenance rate given' }); continue; }
         steps.push({ phase: s.phase, atSec: s.atSec, drugId: f.id, fluidId: f.id, id: `s${++order}`, order, kind: 'fluid', rate, rateUnit: 'mL/h', sources: [...f.sources], ...extra });

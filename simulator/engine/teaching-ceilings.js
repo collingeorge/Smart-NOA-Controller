@@ -47,6 +47,8 @@ export const TEACHING_CEILINGS = Object.freeze({
     'midazolam', 'midazolam boluses'),
   FENTANYL_BOLUS_TOTAL: f(2, 'Teaching guard, not a clinical limit: total fentanyl boluses up to 2 × the largest single fentanyl bolus for this patient (one induction dose at the top of its range plus an equal amount of supplements).',
     'fentanyl', 'fentanyl boluses'),
+  REMIFENTANIL_BOLUS_TOTAL: f(3, 'Teaching guard, not a clinical limit: total remifentanil boluses (initial dose at induction plus supplemental boluses; infusion not counted) up to 3 × the largest single remifentanil bolus for this patient. The label allows 1 mcg/kg supplements every 2 to 5 min [S57]; past an initial dose and two supplements the learner confirms, and the label advises raising the infusion rate or the other agents instead.',
+    'remifentanil', 'remifentanil boluses'),
   ROCURONIUM_BOLUS_TOTAL: f(2, 'Teaching guard, not a clinical limit: total rocuronium boluses up to 2 × the largest single rocuronium dose for this patient (intubating dose plus maintenance top-ups).',
     'rocuronium', 'rocuronium boluses'),
   SUCCINYLCHOLINE_BOLUS_TOTAL: f(2, 'Teaching guard, not a clinical limit: total succinylcholine up to 2 × the largest single intubating dose for this patient (one dose plus one repeat).',
