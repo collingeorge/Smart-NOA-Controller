@@ -15,7 +15,11 @@
 //    (sim.state.interlocks.holdEpisode); a new latch or a new HIGH alarm pauses again;
 //  * a GA plan whose only maintenance hypnotic is locked out (engine/plan-safety.js) blocks the
 //    "Approve & start induction" gate (guided) and the full demonstration refuses to start;
-//  * any manual control ends it (takeOver), and every step it takes is logged (kind 'auto').
+//  * any manual control ends it (takeOver), and every step it takes is logged (kind 'auto');
+//  * guided GA only: an early TEXT prompt while maintenance has not been started (the induction dose wearing
+//    off, or a long wait at "Start maintenance"; AUTORUN_CONFIG MAINTENANCE_PROMPT_*). It pauses guided mode like
+//    the HIGH-alarm pause (logged; Resume continues); it never gives, changes or stops a drug, never confirms a
+//    step and never acknowledges an alarm.
 // Modes:
 //  'guided' — the clinician approves every transition (gate buttons); work inside a phase
 //             (plan steps, start of surgery/procedure) runs automatically;
@@ -53,6 +57,7 @@ export function pauseAction(r) {
   if (!r) return '';
   if (r.kind === 'interlock_hold') return 'Review the cause; if appropriate press "Resume hold" (Interlocks panel), then press Resume — or press "Continue with hold latched (this hold only)" to go on with the held infusions at zero.';
   if (r.kind === 'alarm') return 'Review the patient, acknowledge the alarm (Alarms panel), then press Resume.';
+  if (r.kind === 'maintenance_prompt') return 'Nothing has been given or changed. Press Resume to continue; your maintenance plan starts only when you press "Enter maintenance mode". This prompt is not repeated.';
   if (r.kind === 'checklist') return 'Give guideline prophylaxis (button in this panel), then press Resume.';
   if (r.kind === 'clinician_confirm') {
     if (r.item === 'time_out') return 'Confirm the WHO time out (button in this panel), then press Resume.';
@@ -129,7 +134,7 @@ export function buildSequence(planMode, config = AUTORUN_CONFIG) {
     { id: 'confirm_tube', label: 'Confirm tube placement', gate: true, gateLabel: 'Confirm simulated exhaled CO₂', check: 'tubeConfirmation',
       actions: [['confirm_tube']], describe: 'wait for sustained simulated exhaled CO₂ before confirming placement' },
     { id: 'start_maintenance', label: 'Start maintenance', gate: true, gateLabel: 'Enter maintenance mode', fullWaitSec: v('MAINTENANCE_AFTER_AIRWAY_SEC'),
-      actions: [['start_maintenance']], describe: 'maintenance plan steps run at their offsets' },
+      actions: [['start_maintenance']], describe: 'maintenance plan steps run at their offsets; guided mode pauses once with a prompt if this is not confirmed 2 min after tube confirmation, or as the depth index rises toward the GA band limit — it never starts maintenance itself' },
     { id: 'start_surgery', label: 'Start surgery', gate: true, gateLabel: 'Start surgery (incision)', check: 'preIncision', timeoutSec: v('SURGERY_START_TIMEOUT_SEC'),
       actions: [['start_surgery']], describe: 'pre-incision verification, no time-based start: airway + ventilation, processed-EEG index in the GA band, analgesia per plan, neuromuscular block adequate, antibiotic in window (required), WHO time out confirmed by the clinician (the full demonstration waits for the state items and pauses for the clinician items; it never confirms them)' },
     { id: 'end_surgery', label: 'End surgery', gate: true, gateLabel: 'End surgery', fullWaitSec: v('SURGERY_DURATION_SEC'), actions: [['end_surgery']], describe: 'clinician-chosen end of surgery' },
@@ -151,6 +156,7 @@ class AutoRunner {
     this.seq = buildSequence(this.planMode, config);
     this.state = 'idle'; this.idx = 0; this.enteredAt = null; this.metSince = null;
     this.lastCheckT = 0; this.timeoutWarned = false;
+    this.maintPrompt = { depthArmed: false, depthSent: false, waitSent: false }; this.prompts = [];
     this.message = ''; this.pauseReasons = []; this.stopReason = null; this.unmetAtStop = [];
     this.history = []; this.pauses = []; this.startedAtSec = null; this.endedAtSec = null; this.manualControl = null;
     this.holdContinue = null; // clinician's "Continue with hold latched (this hold only)" choice, or null
@@ -340,6 +346,7 @@ class AutoRunner {
     const c = this._check(step);
     if (c.met) { if (this.metSince === null) this.metSince = t; } else this.metSince = null;
     if (step.gate && this.mode === 'guided') {
+      this._maintenancePrompt(step, t, el);
       if (!c.met && step.timeoutSec && el >= step.timeoutSec && !this.timeoutWarned) {
         this.timeoutWarned = true;
         this.message = `${step.gateLabel}: conditions not met after ${Math.round(step.timeoutSec / 60)} min — ${c.unmet.join('; ')}. Still waiting; take over manually if needed.`;
@@ -421,6 +428,35 @@ class AutoRunner {
 
   /** Steps the simulation and ticks, until `sec` seconds pass or the runner stops running (tests/Node use). */
   advance(sec) { for (let i = 0; i < sec && this.state === 'running'; i++) { this.sim.step(1); this.tick(); } return this.status(); }
+
+  /**
+   * Guided GA only: one-time prompts before maintenance has started, shown as a guided-mode pause. Reads state
+   * only; it never calls a case action, sim.action, sim.administer or approve(). Gates covered: from "Secure airway" (induction has
+   * started) to "Start maintenance".
+   */
+  _maintenancePrompt(step, t, el) {
+    if (this.planMode !== 'GA' || !['secure_airway', 'confirm_tube', 'start_maintenance'].includes(step.id)) return;
+    const P = this.maintPrompt; const idx = this.sim.state.vitals.depthIndex;
+    const lim = this._v('MAINTENANCE_PROMPT_DEPTH');
+    const hi = TIMING_CONFIG.GA_DEPTH_BAND.value[1];
+    const gm = this.seq.find((x) => x.id === 'start_maintenance');
+    const tail = `Your maintenance plan steps run only after you press "${gm ? gm.gateLabel : 'Start maintenance'}". Guided mode never starts maintenance, gives a drug or confirms a step for you.`;
+    const show = Number.isFinite(idx) ? Math.round(idx) : 'unavailable';
+    let msg = null; let kind = null;
+    if (Number.isFinite(idx) && idx < lim) P.depthArmed = true;
+    if (!P.depthSent && P.depthArmed && Number.isFinite(idx) && idx >= lim) {
+      P.depthSent = true; kind = 'depth';
+      msg = `Maintenance not started: the simulated depth index has risen to ${show} (GA band 40–${hi}; HIGH alarm above ${hi} for 60 s) — the induction dose is wearing off. ${step.id === 'start_maintenance' ? '' : `Next step: "${step.label}". `}${tail}`;
+    } else if (!P.waitSent && step.id === 'start_maintenance' && el >= this._v('MAINTENANCE_PROMPT_WAIT_SEC') - 1e-9) {
+      P.waitSent = true; kind = 'wait';
+      msg = `Maintenance not started ${Math.round(el / 60)} min after tube placement was confirmed (depth index ${show}). ${tail}`;
+    }
+    if (!msg) return;
+    this.prompts.push({ tSec: t, kind, step: step.id, depthIndex: Number.isFinite(idx) ? idx : null });
+    // A pause like the HIGH-alarm pause: the clock stops so the prompt cannot scroll past at 20x/60x, and
+    // Resume (not Play, which would end guided mode) continues. Nothing is given, changed or confirmed.
+    this._pause([{ kind: 'maintenance_prompt', item: kind, headline: 'Maintenance not started', message: msg }], 'auto');
+  }
 
   /** Guided mode: the clinician approves the current gate. */
   approve(gateId) {
@@ -535,7 +571,7 @@ class AutoRunner {
       stoppedAt: this.state === 'stopped' || this.state === 'manual' || this.state === 'paused' ? { step: this.current ? this.current.label : null, tSec: this.state === 'paused' ? this._t() : this.endedAtSec } : null,
       stopReason: this.stopReason, unmet: this.unmetAtStop.slice(), manualControl: this.manualControl,
       pauseReasons: this.state === 'paused' ? this.pauseReasons.map((r) => r.message) : [],
-      steps: this.history.map((h) => ({ ...h })), pauses: this.pauses.map((p) => ({ ...p, reasons: p.reasons.slice() })),
+      steps: this.history.map((h) => ({ ...h })), pauses: this.pauses.map((p) => ({ ...p, reasons: p.reasons.slice() })), prompts: (this.prompts || []).map((x) => ({ ...x })),
       note: 'Scripted sequence of the manual case actions; plan doses unchanged. Not a controller and not a clinical recommendation.',
     };
   }

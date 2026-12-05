@@ -2,7 +2,7 @@
 
 > Fictional-patient educational simulator. Not a medical device and not validated for clinical use. This page lists every automated and manual test that covers the simulator and its website, what each one checks, the latest results, the audit history and what remains untested. The web version is the simulator's **Testing & audit** page (`/simulator/audit`).
 
-Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare version `6c00cfd6` (build 07a, Smart-NOA-Controller `cc2b3fd`). The latest audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
+Last updated: 5 December 2026. Latest change: guided mode's early maintenance prompt, [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md). The latest full audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
 
 ## How to verify these results yourself
 
@@ -14,7 +14,7 @@ Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare versio
 
 | Area | What runs | Latest result |
 |---|---|---|
-| Regression (web simulator) | `node --test tests/*.test.mjs`: 426 tests in 35 suites | 426 passed, 0 failed (3 Dec 2026; CI run `47051064626`) |
+| Regression (web simulator) | `node --test tests/*.test.mjs`: 445 tests in 36 suites | 445 passed, 0 failed (5 Dec 2026) |
 | Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 39 tests, including WCAG 2.2 AA text-contrast checks on both airway screens | 39 passed. In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
 | Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
 | Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` and `25` | Pass: at twenty-five times its size, 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 ventilation-mode limits, 100 automatic runs of 40 min with random emergencies, 45,000 airway actions |
@@ -42,6 +42,7 @@ Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare versio
 | `audit-2026-11.test.mjs` | 21 | Regressions for the November clinical and code audits |
 | `autorun.test.mjs` | 20 | Guided and automatic modes: gates, pauses, never acting for the clinician |
 | `palliative.test.mjs` | 18 | Palliative pain and end-of-life modules: dosing, renal rules, reviews, sedation documentation gate, exclusions |
+| `maintenance-prompt-2026-12.test.mjs` | 19 | Guided mode: early prompt (a pause) before the depth alarm when maintenance has not been started; never gives a drug, changes the phase, confirms a step or acknowledges an alarm |
 | `final-check-2026-11.test.mjs` | 17 | Maintenance-hypnotic lockout gap and other final-check fixes |
 | `interlock-hardening-2026-11.test.mjs` | 16 | Interlock holds: release, plausibility and sudden-drop checks, suspension, audit log |
 | `rescue-2026-11.test.mjs` | 16 | Advisory haemodynamic rescue: never gives a vasopressor by itself |
@@ -70,7 +71,7 @@ Last updated: 3 December 2026. Live release: collinbgeorge.com Cloudflare versio
 | `monitor-summary.test.mjs` | 1 | Time-weighted monitor statistics |
 | `published-paths.test.mjs` | 1 | No build-machine paths in published files |
 | `syntax-check.test.mjs` | 1 | Every browser module parses |
-| **Total** | **426** | |
+| **Total** | **445** | |
 
 ### Safety tests
 
@@ -121,6 +122,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 
 | Date | Record | Summary |
 |---|---|---|
+| 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) | Guided mode: early maintenance prompt (pause; Resume continues) 2 min after tube confirmation or as the induction dose wears off; never acts; HIGH depth alarm unchanged; 19 new tests |
 | 3 Dec 2026 | [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md) | Five passes. Audit 1 (build 06k): CICO before any rescue attempt now flagged; development-tool advisory fixed; seeded safety stress tests added. 06l deploy check: unreadable airway text, including an invisible guided-ventilation proposal, fixed in 06m with a contrast test. Audit 2 (build 06m): safety stress at ten times its size and a whole-site contrast scan, both clean; two CI problems fixed (a browser test failing on every push; a Python security scan that skipped every file). Audit 3 (build 06n): all suites pass, safety stress at twenty-five times its size, no findings. Audit 4 (build 07a, live): all suites pass again; 846 of 846 live files identical and 24 of 24 live engine checks; no findings |
 | 29–30 Nov 2026 | [AUDIT-2026-11-29.md](AUDIT-2026-11-29.md) | Regression, safety and penetration-style testing of the live release. 7 findings fixed, including no limit on repeated doses for 11 drugs. CI added for browser, Python and static-analysis checks |
 | 27 Nov 2026 | [AUDIT_2026-11.md](AUDIT_2026-11.md) (Review of 06b) | Repeated IV lidocaine loading accepted; overlap message double-counted; both fixed |

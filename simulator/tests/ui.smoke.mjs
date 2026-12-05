@@ -610,8 +610,29 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await gate(page, 'Confirm simulated exhaled CO₂');
       s = await lite(page);
       assert.equal(s.auto.current.id, 'start_maintenance');
+      const tubeT = s.t;
       s = await adv(page, 60);
       assert.equal(s.phase, 'induction', 'maintenance waits for the clinician');
+      // 2026-12: early maintenance prompt — 2 min after tube confirmation. Real play loop at 60x: guided mode
+      // pauses (the clock stops), nothing is given or changed, and Resume (not Play) continues.
+      await page.evaluate(() => window.__smartNoa.testClock(false));
+      await page.click('[data-speed="60"]');
+      await page.waitForFunction(() => { const l = window.__smartNoa.lite(); return l.auto && l.auto.state === 'paused'; }, null, { timeout: 30000 });
+      const pa = await lite(page);
+      await page.waitForTimeout(1000); // paused: no simulated time may pass
+      s = await lite(page);
+      assert.equal(s.t, pa.t, `clock stopped at the prompt (${pa.t} → ${s.t})`);
+      assert.equal(s.t - tubeT, 120, `prompt 2 min after tube confirmation (t ${s.t}, tube ${tubeT})`);
+      assert.equal(s.phase, 'induction', 'the prompt never starts maintenance');
+      assert.match(await page.textContent('#auto-status'), /Maintenance not started 2 min after tube placement was confirmed/);
+      assert.match(await page.textContent('#auto-paused-head'), /Nothing has been given or changed\. Press Resume/);
+      assert.ok((await simLog(page)).some((e) => e.kind === 'auto' && /Guided mode never starts maintenance, gives a drug or confirms a step for you/.test(e.message)), 'prompt logged');
+      await page.locator('#auto-status').scrollIntoViewIfNeeded(); await shot(page, 'auto-guided-maintenance-prompt.png', false);
+      await page.evaluate(() => window.__smartNoa.testClock(true));
+      await page.click('#auto-resume');
+      s = await lite(page);
+      assert.equal(s.auto.state, 'running', 'Resume continues guided mode'); assert.equal(s.auto.current.id, 'start_maintenance');
+      await page.click('[data-speed="20"]');
       await gate(page, 'Enter maintenance mode');
       // pre-incision verification: no time-based start; the time out is the clinician's
       s = await advanceUntil(page, (x) => x.auto.current && x.auto.current.id === 'start_surgery', { maxSec: 60, label: 'pre-incision gate' });
