@@ -1372,10 +1372,19 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
         assert.ok(g.active, `${w}: in-page link did not end guided mode`);
         assert.ok(Math.abs(g.stripTop - g.bannerBottom) < 2 || g.stripTop > g.bannerBottom, `${w}: strip below the banner (${JSON.stringify(g)})`);
         assert.ok(g.drugsTop >= g.stickyBottom - 1 && g.drugsTop < g.vh, `${w}: jump target visible below the strip (${JSON.stringify(g)})`);
+        // Keyboard: Enter on a strip link moves focus to the panel heading it scrolled to (2026-12 retest).
+        for (const [href, head] of [['#mon-alarms-panel', 'mon-alarms-h'], ['#mon-drugs-panel', 'mon-drugs-h'], ['#auto-panel', 'auto-h']]) {
+          await page.focus(`#mon-glance a[href="${href}"]`); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+          const f = await page.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); return { id: a.id, top: r.top, vh: innerHeight }; });
+          assert.equal(f.id, head, `${w}: focus on ${head} after Enter on ${href}`); assert.ok(f.top >= 0 && f.top < f.vh, `${w}: focused heading in view (${JSON.stringify(f)})`);
+        }
+        assert.ok(await page.evaluate(() => document.getElementById('auto-panel').classList.contains('auto-panel--active')), `${w}: keyboard jumps did not end guided mode`);
         assert.ok(await noHScroll(page), `${w}: no horizontal scroll on Run`);
         await page.click('#mon-debrief'); await page.waitForSelector('#db-pdf');
         const d = await page.evaluate(() => ({ pdf: document.getElementById('db-pdf').getBoundingClientRect().bottom + scrollY, json: document.getElementById('db-download').getBoundingClientRect().bottom + scrollY, rubric: document.getElementById('db-instructor').getBoundingClientRect().top + scrollY }));
         assert.ok(d.pdf <= hgt && d.json <= hgt + 80 && d.pdf < d.rubric, `${w}: Debrief exports before the report (${JSON.stringify(d)})`);
+        await page.focus('.db-jump a[href="#db-alarms"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+        assert.equal(await page.evaluate(() => document.activeElement.closest('#db-alarms') && document.activeElement.tagName), 'H3', `${w}: Debrief link moves focus to the Alarms heading`);
       }
       await page.setViewportSize({ width: 1280, height: 900 });
     });

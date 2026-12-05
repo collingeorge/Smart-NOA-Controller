@@ -116,3 +116,24 @@ export function announce(text, assertive = false) {
 }
 
 export function pluralize(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+
+/**
+ * In-page section links (Run summary strip, Debrief contents): scroll to the section and move keyboard focus to
+ * its heading (or the section itself when it has none), so keyboard and screen-reader users land where the page
+ * scrolled (2026-12 usability retest). Navigation only. Returns a click handler for a container of `a[href^="#"]`.
+ */
+export function focusJumpHandler() {
+  return (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a) return;
+    const target = document.getElementById(a.getAttribute('href').slice(1));
+    if (!target) return;
+    e.preventDefault();
+    const dest = target.matches('h1, h2, h3, h4, summary') ? target : target.querySelector('h2, h3, h4, summary') || target;
+    if (dest.tagName !== 'SUMMARY' && !dest.hasAttribute('tabindex')) dest.setAttribute('tabindex', '-1');
+    dest.classList.add('jump-target');
+    target.scrollIntoView({ block: 'start' });
+    dest.focus({ preventScroll: true });
+    dest.addEventListener('blur', () => dest.classList.remove('jump-target'), { once: true });
+  };
+}

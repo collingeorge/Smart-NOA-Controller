@@ -535,3 +535,5 @@ select.input { padding-right: 1.8rem; }
   .glance__nav { flex-wrap: nowrap; overflow-x: auto; }
   .glance__val { font-size: 1rem; }
 }
+/* Heading reached from a section link: visible focus, since the heading itself is not otherwise focusable. */
+.jump-target:focus { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 3px; }

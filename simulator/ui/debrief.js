@@ -1,5 +1,5 @@
 // Step 5 — Debrief: totals, haemodynamic/oxygenation summary, alarms, interlock events, extubation.
-import { h, fmtClock, fmtNum, isNum, announce, fill, add } from './dom.js';
+import { h, fmtClock, fmtNum, isNum, announce, fill, add, focusJumpHandler } from './dom.js';
 import { srcTags } from './sources.js';
 import { PRIORITY_LABELS, PRIORITY_SHAPES } from './labels.js';
 import { getDrugById } from './plan-model.js';
@@ -69,7 +69,7 @@ export function renderDebrief(ctx, main) {
       h('div', { class: 'actions actions--start', id: 'db-exports' },
         h('button', { type: 'button', class: 'btn btn--primary', id: 'db-pdf', 'data-debrief-pdf': '', onclick: pdf }, 'Download debrief (PDF)'), dl),
       h('p', { class: 'hint' }, `Outcome: ${sim.plan.mode === 'GA' ? (ext.tSec === null || ext.tSec === undefined ? 'not extubated' : `extubated at ${fmtClock(ext.tSec)}, readiness ${ext.ready ? 'met' : 'not met'}`) : 'sedation case'} · alarms raised ${s.alarms.length} · time MAP < 65 mmHg ${fmtClock(s.timeMapBelow65Sec)} · minimum SpO2 ${isNum(s.minSpo2) ? `${s.minSpo2} %` : '—'}.`),
-      h('nav', { class: 'db-jump', 'aria-label': 'Debrief sections' },
+      h('nav', { class: 'db-jump', 'aria-label': 'Debrief sections', onclick: focusJumpHandler() },
         jump('#db-instructor', 'Instructor rubric'), ' · ', jump('#db-timing', 'Timing check'), ' · ', jump('#db-drug-totals', 'Medication totals'), ' · ',
         jump('#db-alarms', 'Alarms'), ' · ', jump('#db-limits', 'Model limits'))),
     h('details', { class: 'card', open: true, id: 'db-instructor' },
