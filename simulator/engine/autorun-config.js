@@ -42,6 +42,10 @@ export const AUTORUN_CONFIG = Object.freeze({
   // ---------------------------------------------------------------- GA: maintenance and surgery
   MAINTENANCE_AFTER_AIRWAY_SEC: e(60, 's', 'full',
     'Full demonstration enters maintenance this long after the airway is secured. In guided mode the clinician presses "Enter maintenance mode".'),
+  MAINTENANCE_PROMPT_WAIT_SEC: e(120, 's', 'guided',
+    'Guided mode only: if the "Start maintenance" step (button "Enter maintenance mode") is still not confirmed this long after tube placement was confirmed, guided mode pauses once with a prompt (logged and announced, like the HIGH-alarm pause; Resume continues) that maintenance plan steps run only after the clinician confirms it. It never starts maintenance, never gives or changes a drug and never confirms a step.'),
+  MAINTENANCE_PROMPT_DEPTH: e(55, 'processed-EEG depth index (BIS-style, simulated)', 'guided',
+    'Guided mode only, GA, from induction until the "Start maintenance" step (button "Enter maintenance mode") is confirmed: once the simulated index has fallen below this value and then rises to it again (the induction dose wearing off), guided mode pauses once with a prompt (logged and announced; Resume continues) before the HIGH alarm at > 60 for 60 s. Set 5 points below the upper end of the GA band (engine/timing.js GA_DEPTH_BAND, B-Unaware [S52] / BAG-RECALL [S53]); the margin of 5 is a simulator convention. It never gives or changes a drug and never confirms a step.'),
   SURGERY_START_TIMEOUT_SEC: e(900, 's', 'both',
     'Pre-incision verification ("Start surgery" gate, both modes; no time-based start): if its state items are not met within this time after maintenance begins, the full demonstration stops and guided mode shows the unmet items. Items: airway + ventilation, processed-EEG index in the GA band (or below it with the clinician\'s acknowledgement), analgesia given per plan, neuromuscular block (TOF), antibiotic in window, WHO time out (clinician only) — engine/timing.js preIncisionItems() and TIMING_CONFIG.'),
   SURGERY_DURATION_SEC: e(1800, 's', 'full',
