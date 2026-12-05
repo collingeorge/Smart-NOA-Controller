@@ -1384,7 +1384,16 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
         const d = await page.evaluate(() => ({ pdf: document.getElementById('db-pdf').getBoundingClientRect().bottom + scrollY, json: document.getElementById('db-download').getBoundingClientRect().bottom + scrollY, rubric: document.getElementById('db-instructor').getBoundingClientRect().top + scrollY }));
         assert.ok(d.pdf <= hgt && d.json <= hgt + 80 && d.pdf < d.rubric, `${w}: Debrief exports before the report (${JSON.stringify(d)})`);
         await page.focus('.db-jump a[href="#db-alarms"]'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
-        assert.equal(await page.evaluate(() => document.activeElement.closest('#db-alarms') && document.activeElement.tagName), 'H3', `${w}: Debrief link moves focus to the Alarms heading`);
+        { // Focus on the Debrief Alarms heading, fully visible below the sticky simulation banner (07f deploy finding).
+          const f = await page.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); const bn = document.querySelector('.sim-banner').getBoundingClientRect(); return { tag: a.closest('#db-alarms') && a.tagName, top: r.top, bottom: r.bottom, bannerBottom: bn.bottom, vh: innerHeight }; });
+          assert.equal(f.tag, 'H3', `${w}: Debrief link moves focus to the Alarms heading`);
+          assert.ok(f.top >= f.bannerBottom && f.bottom <= f.vh, `${w}: focused Debrief heading not under the banner (${JSON.stringify(f)})`);
+        }
+        for (const href of ['#db-instructor', '#db-timing', '#db-drug-totals', '#db-limits']) {
+          await page.focus(`.db-jump a[href="${href}"]`); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+          const f = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { top: r.top, bannerBottom: document.querySelector('.sim-banner').getBoundingClientRect().bottom }; });
+          assert.ok(f.top >= f.bannerBottom, `${w}: ${href} heading below the banner (${JSON.stringify(f)})`);
+        }
       }
       await page.setViewportSize({ width: 1280, height: 900 });
     });
