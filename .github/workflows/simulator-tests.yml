@@ -34,15 +34,44 @@ jobs:
         run: node --version
       - name: Regression suite (engine, drug library, case files, PDF, stress subset)
         run: node --test tests/*.test.mjs
-      - name: Model card and safety diagrams are up to date
+      - name: Model card, safety diagrams and clinical review worksheet are up to date
         run: |
           node tools/model-card-tables.mjs --check
           (cd .. && node simulator/tools/safety-diagrams.mjs --check)
+          (cd .. && node simulator/tools/review-worksheet.mjs --check)
       - name: Install Playwright and Chromium (test-only; not part of the site)
         run: |
           npm install --no-save --no-package-lock playwright@1.49.1
           npx playwright install --with-deps chromium
-      - name: Browser smoke test
+      - name: Browser smoke test (chromium)
+        run: node --test tests/ui.smoke.mjs
+
+  browsers:
+    # 2026-12 external audit: the browser suite ran only in Chromium. The same suite runs here in Firefox and in
+    # WebKit (the engine behind Safari). Playwright's WebKit build on Linux is close to Safari but not identical.
+    name: Web simulator — browser tests (${{ matrix.browser }})
+    # Pinned to 24.04: Playwright 1.49.1 cannot install WebKit's system libraries on ubuntu-latest (26.04;
+    # libicu74, libxml2, libvpx9, libx264-164 not found, first CI run 7 Dec 2026).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Install Playwright and ${{ matrix.browser }} (test-only; not part of the site)
+        # 1.65.1 (WebKit 27.2): with 1.49.1 (WebKit 18.2) WebKit's page process crashed in about half the CI runs,
+        # at a different test each time, never locally (7 Dec 2026).
+        run: |
+          npm install --no-save --no-package-lock playwright@1.65.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Browser smoke test (${{ matrix.browser }})
+        env:
+          SMOKE_BROWSER: ${{ matrix.browser }}
         run: node --test tests/ui.smoke.mjs
 
   lint:

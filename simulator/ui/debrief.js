@@ -70,7 +70,7 @@ export function renderDebrief(ctx, main) {
         h('button', { type: 'button', class: 'btn btn--primary', id: 'db-pdf', 'data-debrief-pdf': '', onclick: pdf }, 'Download debrief (PDF)'), dl),
       h('p', { class: 'hint' }, `Outcome: ${sim.plan.mode === 'GA' ? (ext.tSec === null || ext.tSec === undefined ? 'not extubated' : `extubated at ${fmtClock(ext.tSec)}, readiness ${ext.ready ? 'met' : 'not met'}`) : 'sedation case'} · alarms raised ${s.alarms.length} · time MAP < 65 mmHg ${fmtClock(s.timeMapBelow65Sec)} · minimum SpO2 ${isNum(s.minSpo2) ? `${s.minSpo2} %` : '—'}.`),
       h('nav', { class: 'db-jump', 'aria-label': 'Debrief sections', onclick: focusJumpHandler() },
-        jump('#db-instructor', 'Instructor rubric'), ' · ', jump('#db-timing', 'Timing check'), ' · ', jump('#db-drug-totals', 'Medication totals'), ' · ',
+        jump('#db-instructor', 'Instructor debrief'), ' · ', jump('#db-timing', 'Timing check'), ' · ', jump('#db-drug-totals', 'Drug totals'), ' · ',
         jump('#db-alarms', 'Alarms'), ' · ', jump('#db-limits', 'Model limits'))),
     h('details', { class: 'card', open: true, id: 'db-instructor' },
       h('summary', {}, 'Instructor debrief'),
