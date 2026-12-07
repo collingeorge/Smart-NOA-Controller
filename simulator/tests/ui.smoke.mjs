@@ -1153,6 +1153,58 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       }
     });
 
+    await t.test('keyboard-only HIGH alarm acknowledgment in guided mode: Tab to Acknowledge, Enter; nothing else changes (2026-12 audit)', async () => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await loadCase(page, 'healthy_adult'); await toRun(page);
+      await page.evaluate(() => window.__smartNoa.testClock(true)); // simulated time moves only via advance()
+      await page.click('#auto-guided');
+      await adv(page, 5);
+      // Existing scenario: SpO2 probe off → HIGH alarm → guided mode pauses (it never acknowledges the alarm itself).
+      await page.evaluate(() => window.__smartNoa.inject('spo2_probe_off'));
+      await advanceUntil(page, (x) => x.auto && x.auto.state === 'paused', { maxSec: 30, chunk: 1, label: 'HIGH-alarm pause' });
+      await page.waitForSelector('#auto-paused:not([hidden])');
+      const before = await snap(page);
+      const high = before.sim.alarms.find((a) => a.priority === 'high' && a.active && !a.acknowledged);
+      assert.ok(high, `a HIGH alarm is active and unacknowledged (${JSON.stringify(before.sim.alarms.map((a) => [a.id, a.priority, a.acknowledged]))})`);
+      assert.equal(before.auto.state, 'paused', 'guided mode paused by the HIGH alarm');
+      assert.equal(before.sim.playing, false, 'clock stopped');
+      // Keyboard only: from wherever focus is (Resume after the pause), Tab until the alarm's Acknowledge button.
+      const ackSel = `#mon-alarms button[data-ack="${high.id}"]`;
+      let presses = 0;
+      while (presses < 400 && !(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), ackSel))) { await page.keyboard.press('Tab'); presses += 1; }
+      assert.ok(presses < 400, 'Acknowledge reached with Tab');
+      const mid = await snap(page);
+      assert.equal(mid.sim.t, before.sim.t, 'tabbing did not advance the clock');
+      assert.equal(mid.sim.log.length, before.sim.log.length, 'tabbing changed nothing');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction((sel) => document.querySelector(sel) && document.querySelector(sel).disabled, ackSel);
+      assert.equal((await page.textContent(ackSel)).trim(), 'Acknowledged', 'UI shows Acknowledged');
+      // Focus stays somewhere usable: an enabled, visible element inside the Alarms panel, not the page body. Wait a
+      // few frames first: the browser moves focus off a just-disabled button only on a later rendering update.
+      await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 100))); }));
+      const focus = await page.evaluate(() => { const a = document.activeElement; return { tag: a && a.tagName, id: a && a.id, inAlarms: !!(a && a.closest('#mon-alarms-panel')), body: a === document.body || !a, disabled: !!(a && a.disabled), visible: !!(a && a.getClientRects().length) }; });
+      assert.ok(!focus.body && !focus.disabled && focus.inAlarms && focus.visible, `focus usable after acknowledging (${JSON.stringify(focus)})`);
+      const after = await snap(page);
+      assert.ok(after.sim.alarms.find((a) => a.id === high.id).acknowledged, 'the alarm is acknowledged in the engine');
+      assert.equal(after.auto.state, 'paused', 'guided mode stays paused');
+      assert.deepEqual(after.auto.current, before.auto.current, 'pending learner decision unchanged');
+      assert.deepEqual(after.auto.history, before.auto.history, 'no guided step taken');
+      assert.equal(after.sim.t, before.sim.t, 'simulated clock unchanged');
+      assert.equal(after.sim.playing, false, 'clock still stopped');
+      assert.equal(after.sim.phase, before.sim.phase, 'phase unchanged');
+      assert.deepEqual(after.sim.airway, before.sim.airway, 'airway and ventilation unchanged');
+      assert.deepEqual(after.planStatus, before.planStatus, 'plan steps (medication delivery) unchanged');
+      assert.deepEqual(after.sim.drugs, before.sim.drugs, 'drug state unchanged');
+      assert.deepEqual(after.sim.fluids, before.sim.fluids, 'fluids unchanged');
+      const added = after.sim.log.slice(before.sim.log.length);
+      assert.equal(added.length, 1, `exactly one log entry added (${JSON.stringify(added)})`);
+      assert.match(added[0].message, /acknowledged/i, 'the entry is the acknowledgment');
+      assert.ok(!added.some((e) => e.kind === 'dose' || e.kind === 'phase' || e.kind === 'auto'), 'no dose, phase or guided-mode entry');
+      // Other HIGH alarms (if any) remain unacknowledged; acknowledgment does not resume guided mode.
+      assert.ok(await page.isEnabled('#auto-resume'), 'Resume still offered to the learner');
+      await page.evaluate(() => window.__smartNoa.testClock(false));
+    });
+
     await t.test('interlock hold pause offers "Continue with hold latched (this hold only)"; explicit, logged, alarms not acknowledged', async () => {
       await loadCase(page, 'healthy_adult'); await toRun(page);
       await page.click('#auto-full');
