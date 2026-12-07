@@ -232,6 +232,8 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
   });
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' || /Content Security Policy|Refused to/i.test(m.text())) problems.push(`console ${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  // A renderer crash makes every later subtest fail with "Target crashed"; record where it happened.
+  page.on('crash', () => { problems.push('renderer crashed'); console.error(`[${ENGINE}] renderer crashed at ${new Date().toISOString()}`); });
   page.on('requestfailed', (r) => problems.push(`requestfailed: ${r.url()}`));
   page.on('request', (r) => { if (!r.url().startsWith(new URL(URL_).origin) && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) problems.push(`external request: ${r.url()}`); });
 
