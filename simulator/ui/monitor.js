@@ -1049,7 +1049,10 @@ export function renderMonitor(ctx, main) {
     btn.addEventListener('click', () => {
       if (btn.disabled) return;
       sim.action(`acknowledge:${id}`); render(true);
-      const nb = alarmList.querySelector('button:not([disabled])'); (nb || alarmPanel.querySelector('h3')).focus?.();
+      // Keep keyboard focus usable (2026-12 audit): the next alarm still to acknowledge, else the Alarms heading.
+      // The heading needs tabindex="-1" to take focus; without it focus fell to the page body.
+      const nb = alarmList.querySelector('button:not([disabled])');
+      if (nb) nb.focus(); else { const hd = alarmPanel.querySelector('h3'); hd.setAttribute('tabindex', '-1'); hd.focus(); }
     });
     return { el: h('li', { dataset: { alarm: id } }, prio, h('span', { class: 'alarm__msg' }, text, meta), btn), prio, text, meta, btn };
   }

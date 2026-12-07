@@ -15,7 +15,7 @@ Last updated: 5 December 2026. Latest changes: guided mode's early maintenance p
 | Area | What runs | Latest result |
 |---|---|---|
 | Regression (web simulator) | `node --test tests/*.test.mjs`: 464 tests in 39 suites | 464 passed, 0 failed (5 Dec 2026) |
-| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 40 tests, including WCAG 2.2 AA text-contrast checks on both airway screens and (5 Dec 2026) the side-by-side Run view, its sticky toolbar, the manual clock stop on a new HIGH alarm and the usability-review layout (guided start on the first screen, read-only Run summary strip whose links move keyboard focus, pause labels, Debrief exports first) | 40 passed (5 Dec 2026). In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
+| Browser end-to-end | `tests/ui.smoke.mjs` (Playwright 1.49.1 + Chromium in CI): 41 tests, including WCAG 2.2 AA text-contrast checks on both airway screens and (5 Dec 2026) the side-by-side Run view, its sticky toolbar, the manual clock stop on a new HIGH alarm and the usability-review layout (guided start on the first screen, read-only Run summary strip whose links move keyboard focus, pause labels, Debrief exports first), and (7 Dec 2026) keyboard-only HIGH alarm acknowledgment in guided mode | 41 passed (7 Dec 2026). In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
 | Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
 | Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` and `25` | Pass: at twenty-five times its size, 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 ventilation-mode limits, 100 automatic runs of 40 min with random emergencies, 45,000 airway actions |
 | Dependencies | `npm audit` (runtime and development) | 0 vulnerabilities |
@@ -125,6 +125,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 
 | Date | Record | Summary |
 |---|---|---|
+| 7 Dec 2026 | [AUDIT-2026-12-07.md](AUDIT-2026-12-07.md) | External audit follow-up: keyboard-only HIGH alarm acknowledgment test; focus fell to the page body after the last acknowledgment, fixed; live security headers checked; screen-reader check still open |
 | 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) (third section) | TIVA example realism review: midazolam premedication, dexamethasone, lidocaine pretreatment before propofol, fentanyl increment; no timed rocuronium top-up (response-guided); 2 new tests |
 | 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) (second section) | Run screen side by side (default); manual clock stop with a message on a new HIGH alarm; "no infusion · last bolus" rate text; guided mode pauses once when a transition waits past its time limit; every example case clicked through in a visible browser (4 defects found and fixed); 3 new tests |
 | 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) | Guided mode: early maintenance prompt (pause; Resume continues) 2 min after tube confirmation or as the induction dose wears off; never acts; HIGH depth alarm unchanged; 19 new tests |
@@ -140,7 +141,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 - **Clinical review:** no clinician or instructor has reviewed the repeat-dose limits, the palliative worksheet criteria or the simulator's dosing.
 - **Combinations:** three or more interacting patient flags, and action sequences longer than pairs, are not exhaustively tested.
 - **Stress coverage:** 330 stress runs end at a correct set-up refusal, so the ASA 4, sepsis and beta-blocker patients have fewer emergency runs.
-- **Browsers and accessibility:** automated browser tests use Chromium only. Firefox, Safari, keyboard-only use and a screen-reader audit have not been done. Text contrast is the only accessibility property measured.
+- **Browsers and accessibility:** automated browser tests use Chromium only. Firefox, Safari and a screen-reader audit (NVDA or VoiceOver, for alarm announcement and acknowledgment) have not been done. Keyboard-only use is tested for the Run and Debrief section links and HIGH alarm acknowledgment. Text contrast is the only accessibility property measured.
 - **CI failure cause:** the 3 Dec browser-test failure in CI was fixed but not reproduced outside GitHub.
 - **Airway attempt limits:** the elective-adult limits stay unset until the full text of the DAS 2025 guideline (A1) is read.
 - **Sources:** 21 source pages behind publisher bot checks were not re-opened in the last link check.
