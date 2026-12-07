@@ -1,6 +1,6 @@
 // Smart NOA web simulator — UI entry point. Educational simulation with fictional patients.
 import * as LIB from '../data/drugs.js';
-import { h, clear, announce, fmtClock, fill, add, focusJumpHandler } from './dom.js';
+import { h, clear, announce, fmtClock, fill, add } from './dom.js';
 import { derivePatient, validatePatient } from '../engine/patient.js';
 import { createSimulation } from '../engine/sim.js';
 import { CASE_ACTIONS } from '../engine/case-actions.js';
@@ -111,12 +111,8 @@ function go(n) {
   return true;
 }
 
-/** Second skip link (2026-12 review): on the Run step a keyboard user reaches the Alarms panel in two Tab
- *  presses instead of ~70. It is a link (it moves focus only), so it can never acknowledge an alarm. */
-function showAlarmSkip() { const a = document.getElementById('skip-alarms'); if (a) a.hidden = !(store.module === 'periop' && store.step === 4); }
 function render() {
   const main = document.getElementById('main');
-  showAlarmSkip();
   if (store.module === 'airway') { current = renderAirway(main) || null; main.dataset.step = 'airway'; return; }
   if (store.module !== 'periop') { renderPalliative(main); main.dataset.step = `pal-${pal.step}`; return; }
   const views = { 1: renderPatient, 2: renderAssessment, 3: renderPlan, 4: renderMonitor, 5: renderDebrief };
@@ -351,7 +347,6 @@ function init() {
   initSources(lib);
   const caseFiles = document.getElementById('open-case-files');
   caseFiles.addEventListener('click', () => openCaseFiles(caseFiles));
-  document.getElementById('skip-alarms').addEventListener('click', focusJumpHandler());
   document.getElementById('loading')?.remove();
   document.getElementById('open-sources').addEventListener('click', (e) => { document.getElementById('sources-dialog').showModal(); const r = e.currentTarget; document.getElementById('sources-dialog').addEventListener('close', () => r.focus(), { once: true }); });
   document.getElementById('open-about').addEventListener('click', async (e) => { const r = e.currentTarget; await renderAbout(); const d = document.getElementById('about-dialog'); d.showModal(); d.addEventListener('close', () => r.focus(), { once: true }); });

@@ -788,7 +788,12 @@ export function renderMonitor(ctx, main) {
   toDebrief.addEventListener('click', () => ctx.go(5));
 
   fill(main, 
+    // "Skip to alarms" sits right after the Run heading, where focus lands when the step opens: one Tab reaches
+    // it, Enter moves focus to the Alarms heading, one more Tab reaches Acknowledge (07h check: 70 presses; 07i
+    // follow-up: the link before the site header was behind the heading's focus). It is a link: it moves focus
+    // only and can never acknowledge an alarm. Outside #hmi, so it does not end guided mode.
     h('div', { class: 'step-head' }, h('h2', { id: 'step-title', tabindex: '-1' }, '4 · Run'),
+      h('p', { class: 'step-head__jump', onclick: focusJumpHandler() }, h('a', { href: '#mon-alarms-panel', id: 'skip-alarms' }, 'Skip to alarms')),
       h('p', { class: 'muted' }, `${isGA ? 'General anaesthesia' : `MAC / sedation (target: ${sim.plan.sedationTarget})`} · fictional patient ${patient.sex}, ${patient.ageYears} y, ${patient.weightKg} kg · seed ${sim.seed} · all values are illustrative model output.`)),
     h('div', { class: 'hmi', id: 'hmi' },
       h('div', { class: 'hmi-head' }, h('div', { class: 'hmi-toolbar' },

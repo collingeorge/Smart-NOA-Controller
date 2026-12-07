@@ -13,7 +13,7 @@
   </div></header>
   <main id="main" class="container">
     <h1>Testing and audit</h1>
-    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 7 December 2026: the browser tests now run in Chromium, Firefox and WebKit, and the Run step has a “Skip to alarms” link (<a href="#change-2026-12-07b">details</a>). Earlier, on 5 December: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>); the layout was revised after a usability review (<a href="#change-2026-12-05e">details</a>) and its section links now move keyboard focus (<a href="#change-2026-12-05f">details</a>). 7 December 2026: keyboard-only HIGH alarm acknowledgment tested, and a focus fix (<a href="#change-2026-12-07">details</a>).</p>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 7 December 2026: “Skip to alarms” now sits next to the Run heading (<a href="#change-2026-12-07c">details</a>); the browser tests run in Chromium, Firefox and WebKit (<a href="#change-2026-12-07b">details</a>). Earlier, on 5 December: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>); the layout was revised after a usability review (<a href="#change-2026-12-05e">details</a>) and its section links now move keyboard focus (<a href="#change-2026-12-05f">details</a>). 7 December 2026: keyboard-only HIGH alarm acknowledgment tested, and a focus fix (<a href="#change-2026-12-07">details</a>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
     <nav class="actions" aria-label="On this page">
       <a class="btn" href="#current-results">Current results</a>
@@ -135,6 +135,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
         <tbody>
+          <tr><td>7 Dec 2026</td><td><a href="AUDIT-2026-12-07c.md">Change record</a></td><td>“Skip to alarms” moved next to the Run heading, where focus lands when the step opens: one Tab, Enter, one Tab reaches Acknowledge.</td></tr>
           <tr><td>7 Dec 2026</td><td><a href="AUDIT-2026-12-07b.md">Change record</a></td><td>Browser tests in Firefox and WebKit as well as Chromium; they found a WebKit page-width bug (fixed) and an intermittent WebKit crash on GitHub that stopped after a Playwright upgrade. “Skip to alarms” link; Debrief link labels; clinical review packet and screen-reader script drafted.</td></tr>
           <tr><td>7 Dec 2026</td><td><a href="AUDIT-2026-12-07.md">Change record</a></td><td>External audit follow-up: keyboard-only HIGH alarm acknowledgment test (Tab, Enter; nothing else changes; guided mode stays paused). It found focus falling to the page body after the last acknowledgment, fixed. Live security headers checked. 464 engine and 41 browser tests pass</td></tr>
           <tr><td>5 Dec 2026</td><td><a href="AUDIT-2026-12-05.md">Change record</a> (seventh section)</td><td>07f deploy check: a Debrief section link focused its heading under the sticky simulation banner. Fixed with a top scroll margin; the browser test now checks each Debrief heading lands below the banner (it failed before the fix). 40 browser tests pass</td></tr>
@@ -207,13 +208,24 @@
       <p><a href="AUDIT-2026-12-05.md">Full change record</a></p>
     </section>
 
+    <section class="card" id="change-2026-12-07c">
+      <h2>7 December 2026 — “Skip to alarms” next to the Run heading</h2>
+      <p>In release 07i the shortcut sat before the site header. Opening the Run step puts keyboard focus on the “4 · Run” heading, after that link, so a keyboard user had to go backwards to reach it. It now sits directly under the heading.</p>
+      <ul>
+        <li><strong>Route:</strong> from the Run heading, Tab once to “Skip to alarms”, Enter to the Alarms heading, Tab once to Acknowledge. From the top of the page: “Skip to main content”, Enter, then Tab.</li>
+        <li><strong>Safety:</strong> it is a link and only moves focus. The test confirms it acknowledges nothing, changes no log entry or clock value, and does not end guided mode.</li>
+        <li><strong>Tests:</strong> the browser test was rewritten for the new route; 42 tests pass in Chromium, Firefox and WebKit.</li>
+      </ul>
+      <p><a href="AUDIT-2026-12-07c.md">Full change record</a></p>
+    </section>
+
     <section class="card" id="change-2026-12-07b">
       <h2>7 December 2026 — three browser engines, “Skip to alarms”</h2>
       <p>The browser tests now run in Firefox and WebKit (the engine behind Safari) as well as Chromium, closing a gap the external audit raised.</p>
       <ul>
         <li><strong>Found and fixed:</strong> in WebKit a drop-down list with long option text made the page wider than a phone screen, so the palliative first screen scrolled sideways. Two test-harness faults that only WebKit exposed were also fixed.</li>
         <li><strong>WebKit crash on GitHub:</strong> with Playwright 1.49.1, WebKit’s page process crashed in about half of the GitHub runs, at a different test each time (4 of 8 runs), and never in 8 local runs. After moving the Firefox/WebKit job to Playwright 1.65.1 it passed five GitHub runs in a row. The cause inside WebKit was not identified.</li>
-        <li><strong>“Skip to alarms”:</strong> on the Run step, Tab twice from the top of the page and press Enter to reach the Alarms heading; one more Tab reaches Acknowledge (the 07h deploy check needed 70 presses). It only moves focus; the test confirms it changes no alarm, log entry or clock value.</li>
+        <li><strong>“Skip to alarms”:</strong> on the Run step, a shortcut to the Alarms heading (moved next to the Run heading the same day: <a href="#change-2026-12-07c">below</a>); one more Tab reaches Acknowledge (the 07h deploy check needed 70 presses). It only moves focus; the test confirms it changes no alarm, log entry or clock value.</li>
         <li><strong>Debrief links</strong> now name the section they open (“Instructor debrief”, “Drug totals”).</li>
         <li><strong>Drafted, not done:</strong> a <a href="review/CLINICAL-REVIEW-PACKET.md">clinical review packet</a> with a worksheet generated from the code, and a <a href="review/SCREEN-READER-CHECK.md">screen-reader check script</a>.</li>
       </ul>

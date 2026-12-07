@@ -54,6 +54,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem 16px 2rem; }
 main:focus { outline: none; }
 .step-head { margin-bottom: 1rem; }
 .step-head h2:focus { outline: none; }
+.step-head__jump { margin: .1rem 0 .3rem; font-size: .9rem; }
 .site-foot { max-width: 1280px; margin: 0 auto; padding: 1rem 16px 2rem; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); }
 
 /* cards and grids */

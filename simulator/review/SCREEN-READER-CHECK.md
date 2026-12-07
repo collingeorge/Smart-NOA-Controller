@@ -33,7 +33,7 @@ Mark each **Pass**, **Partial** or **Fail**, and note what was actually spoken w
 | 6 | Continue through "2 · Assessment" and "3 · Anesthetic plan" to "4 · Run". | On each step, focus lands on the step heading and it is spoken. | | | |
 | 7 | On Run, explore the "Run summary" region and the "Vital signs" group. | Region and group names spoken; each vital is read with its label and value (for example "HR 72"). A sensor fault reads as a dash with an accessible label, not silence. | | | |
 | 8 | Activate "SpO2 probe off", then the "+10 s" step button. | A new alarm is announced promptly without moving focus: "HIGH priority alarm: SpO2 probe off / sensor fault". | | | |
-| 9 | Go back to the top (Ctrl+Home or Cmd+Up) and press Tab twice. | "Skip to alarms", link. | | | |
+| 9 | Go back to the "4 · Run" heading (for example with the headings list) and press Tab once. | "Skip to alarms", link. | | | |
 | 10 | Press Enter, then Tab. | Enter: the "Alarms" heading is spoken. Tab: the alarm's "Acknowledge" button is spoken, with the alarm it belongs to. | | | |
 | 11 | Press Enter on "Acknowledge". | The button now reads "Acknowledged" and is reported as unavailable/dimmed. Focus stays on the Alarms heading and is not lost to the top of the page. **Nothing else should happen**: no drug given, no step confirmed, the clock not restarted. | | | |
 | 12 | Restart the case and start guided mode ("Start guided mode"). Let it run to a pause, or trigger the probe-off alarm again. | The pause is announced ("Paused — …") with the reason. Guided mode never acknowledges the alarm or gives a drug by itself. | | | |

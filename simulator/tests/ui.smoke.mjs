@@ -1232,24 +1232,23 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       await page.evaluate(() => window.__smartNoa.testClock(false));
     });
 
-    await t.test('"Skip to alarms" link: Run step only; two key presses to Acknowledge; the link itself acknowledges nothing (2026-12 review)', async () => {
+    await t.test('"Skip to alarms" next to the Run heading: one Tab from the heading, Enter, one Tab to Acknowledge; the link acknowledges nothing and does not end guided mode (2026-12 review)', async () => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await loadCase(page, 'healthy_adult');
-      assert.equal(await page.isHidden('#skip-alarms'), true, 'not offered before the Run step');
+      assert.equal(await page.locator('#skip-alarms').count(), 0, 'not offered before the Run step');
       await toRun(page);
-      assert.equal(await page.getAttribute('#skip-alarms', 'hidden'), null, 'offered on the Run step');
+      // Arriving on Run puts focus on the step heading (announced by screen readers); the shortcut is the next Tab stop.
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'step-title', 'focus on the Run heading on arrival');
       await page.evaluate(() => window.__smartNoa.testClock(true));
       await page.evaluate(() => window.__smartNoa.inject('spo2_probe_off'));
       await adv(page, 10);
       const before = await snap(page);
       const high = before.sim.alarms.find((a) => a.priority === 'high' && a.active && !a.acknowledged);
       assert.ok(high, 'a HIGH alarm is active and unacknowledged');
-      // Keyboard from the top of the page: the first skip link, then Tab once to "Skip to alarms".
-      await page.focus('.skip-link[href="#main"]');
       await page.keyboard.press('Tab');
-      const sk = await page.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); return { id: a.id, left: r.left, top: r.top, w: r.width, vw: innerWidth, vh: innerHeight }; });
-      assert.equal(sk.id, 'skip-alarms', 'second Tab stop is "Skip to alarms"');
-      assert.ok(sk.left >= 0 && sk.w > 0 && sk.left + sk.w <= sk.vw && sk.top >= 0 && sk.top < sk.vh, `skip link visible when focused (${JSON.stringify(sk)})`);
+      const sk = await page.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); return { id: a.id, text: a.textContent, left: r.left, top: r.top, w: r.width, vw: innerWidth, vh: innerHeight }; });
+      assert.equal(sk.id, 'skip-alarms', 'one Tab from the Run heading reaches "Skip to alarms"');
+      assert.ok(sk.left >= 0 && sk.w > 0 && sk.left + sk.w <= sk.vw && sk.top >= 0 && sk.top < sk.vh, `shortcut visible (${JSON.stringify(sk)})`);
       await page.keyboard.press('Enter'); await page.waitForTimeout(200);
       const head = await page.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); const bn = document.querySelector('.sim-banner').getBoundingClientRect(); return { id: a.id, top: r.top, bottom: r.bottom, bannerBottom: bn.bottom, vh: innerHeight }; });
       assert.equal(head.id, 'mon-alarms-h', 'Enter moves focus to the Alarms heading');
@@ -1260,8 +1259,18 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       assert.equal(mid.sim.t, before.sim.t, 'clock unchanged');
       await page.keyboard.press('Tab');
       assert.ok(await page.evaluate((id) => document.activeElement === document.querySelector(`#mon-alarms button[data-ack="${id}"]`), high.id), 'one more Tab reaches Acknowledge');
-      await page.goto(URL_); await page.waitForSelector('#pf-continue');
-      assert.equal(await page.isHidden('#skip-alarms'), true, 'hidden again after leaving Run');
+      // From the top of the page: "Skip to main content", Enter, then Tab reaches the same shortcut.
+      await page.focus('.skip-link[href="#main"]'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'skip-alarms', 'from the top: Skip to main content, Enter, Tab');
+      // Guided mode: following the shortcut is navigation, not a manual control.
+      await loadCase(page, 'healthy_adult'); await toRun(page);
+      await page.click('#auto-guided'); await adv(page, 3);
+      await page.focus('#skip-alarms'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'mon-alarms-h', 'guided mode: focus on the Alarms heading');
+      assert.ok(await page.evaluate(() => document.getElementById('auto-panel').classList.contains('auto-panel--active')), 'guided mode still active');
+      assert.equal((await lite(page)).auto.state === 'manual', false, 'guided mode not taken over');
+      await page.click('#stepper-5'); await page.waitForSelector('#db-pdf');
+      assert.equal(await page.locator('#skip-alarms').count(), 0, 'gone after leaving Run');
     });
 
     await t.test('interlock hold pause offers "Continue with hold latched (this hold only)"; explicit, logged, alarms not acknowledged', async () => {
