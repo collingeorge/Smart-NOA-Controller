@@ -42,7 +42,31 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.49.1
           npx playwright install --with-deps chromium
-      - name: Browser smoke test
+      - name: Browser smoke test (chromium)
+        run: node --test tests/ui.smoke.mjs
+
+  browsers:
+    # 2026-12 external audit: the browser suite ran only in Chromium. The same suite runs here in Firefox and in
+    # WebKit (the engine behind Safari). Playwright's WebKit build on Linux is close to Safari but not identical.
+    name: Web simulator — browser tests (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Install Playwright and ${{ matrix.browser }} (test-only; not part of the site)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Browser smoke test (${{ matrix.browser }})
+        env:
+          SMOKE_BROWSER: ${{ matrix.browser }}
         run: node --test tests/ui.smoke.mjs
 
   lint:

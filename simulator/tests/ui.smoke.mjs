@@ -1,4 +1,4 @@
-// Browser smoke test for the simulator UI (Playwright + Chromium).
+// Browser smoke test for the simulator UI (Playwright; Chromium by default, Firefox and WebKit via SMOKE_BROWSER).
 // Not part of `npm test` (only *.test.mjs files are loaded there). Run it with `npm run test:ui`.
 // It starts its own static file server (Node http, no dependencies) on a free port, serving the
 // repository root, and opens /simulator/index.html?test=1 (the ?test=1 flag enables the
@@ -9,7 +9,7 @@
 // the DOM; no step depends on wall-clock speed. (One test turns the clock off to check that the
 // extubation dialog pauses a playing clock, waiting on explicit DOM/state conditions.)
 // Playwright is required: if it cannot be loaded the test FAILS, unless SMOKE_SKIP=1 is set.
-// Env:  SIM_URL (use an already running server instead), SHOTS_DIR (optional screenshot folder),
+// Env:  SMOKE_BROWSER (chromium | firefox | webkit), SIM_URL (use an already running server instead), SHOTS_DIR (optional screenshot folder),
 //       SMOKE_SKIP=1 (skip when Playwright is unavailable), PLAYWRIGHT_BROWSERS_PATH / NODE_PATH as needed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,9 +23,13 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-let chromium = null;
-try { chromium = createRequire(import.meta.url)('playwright').chromium; } catch { try { chromium = (await import('playwright')).chromium; } catch { chromium = null; } }
-const skip = !chromium && process.env.SMOKE_SKIP === '1' ? 'playwright not installed (SMOKE_SKIP=1)' : false;
+// SMOKE_BROWSER selects the engine: chromium (default), firefox or webkit (Safari's engine). CI runs all three
+// (2026-12 external audit: browser coverage).
+const ENGINE = process.env.SMOKE_BROWSER || 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(ENGINE)) throw new Error(`SMOKE_BROWSER must be chromium, firefox or webkit (got ${ENGINE})`);
+let browserType = null;
+try { browserType = createRequire(import.meta.url)('playwright')[ENGINE]; } catch { try { browserType = (await import('playwright'))[ENGINE]; } catch { browserType = null; } }
+const skip = !browserType && process.env.SMOKE_SKIP === '1' ? 'playwright not installed (SMOKE_SKIP=1)' : false;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
@@ -187,10 +191,10 @@ async function gate(page, label, { maxSec = 5000, clinician = false, chunk = 5 }
 const GUIDED_BANNER = 'Guided mode: each phase runs from your approved plan; you confirm every transition. Educational simulation — not a closed-loop controller or a clinical recommendation.';
 const FULL_BANNER = 'Automatic demonstration: scripted sequence, not a closed-loop controller or a clinical recommendation';
 
-test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
-  assert.ok(chromium, 'Playwright (chromium) could not be loaded: install it (npm i -D playwright; npx playwright install chromium) or set SMOKE_SKIP=1 to skip explicitly');
+test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
+  assert.ok(browserType, `Playwright (${ENGINE}) could not be loaded: install it (npm i -D playwright; npx playwright install ${ENGINE}) or set SMOKE_SKIP=1 to skip explicitly`);
   if (!URL_) { server = await startServer(); URL_ = `http://127.0.0.1:${server.address().port}/simulator/index.html?test=1`; }
-  const browser = await chromium.launch();
+  const browser = await browserType.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, bypassCSP: true });
   const page = await ctx.newPage();
   const problems = [];
@@ -1205,6 +1209,38 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
       await page.evaluate(() => window.__smartNoa.testClock(false));
     });
 
+    await t.test('"Skip to alarms" link: Run step only; two key presses to Acknowledge; the link itself acknowledges nothing (2026-12 review)', async () => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await loadCase(page, 'healthy_adult');
+      assert.equal(await page.isHidden('#skip-alarms'), true, 'not offered before the Run step');
+      await toRun(page);
+      assert.equal(await page.getAttribute('#skip-alarms', 'hidden'), null, 'offered on the Run step');
+      await page.evaluate(() => window.__smartNoa.testClock(true));
+      await page.evaluate(() => window.__smartNoa.inject('spo2_probe_off'));
+      await adv(page, 10);
+      const before = await snap(page);
+      const high = before.sim.alarms.find((a) => a.priority === 'high' && a.active && !a.acknowledged);
+      assert.ok(high, 'a HIGH alarm is active and unacknowledged');
+      // Keyboard from the top of the page: the first skip link, then Tab once to "Skip to alarms".
+      await page.focus('.skip-link[href="#main"]');
+      await page.keyboard.press('Tab');
+      const sk = await page.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); return { id: a.id, left: r.left, top: r.top, w: r.width, vw: innerWidth, vh: innerHeight }; });
+      assert.equal(sk.id, 'skip-alarms', 'second Tab stop is "Skip to alarms"');
+      assert.ok(sk.left >= 0 && sk.w > 0 && sk.left + sk.w <= sk.vw && sk.top >= 0 && sk.top < sk.vh, `skip link visible when focused (${JSON.stringify(sk)})`);
+      await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+      const head = await page.evaluate(() => { const a = document.activeElement; const r = a.getBoundingClientRect(); const bn = document.querySelector('.sim-banner').getBoundingClientRect(); return { id: a.id, top: r.top, bottom: r.bottom, bannerBottom: bn.bottom, vh: innerHeight }; });
+      assert.equal(head.id, 'mon-alarms-h', 'Enter moves focus to the Alarms heading');
+      assert.ok(head.top >= head.bannerBottom - 1 && head.bottom <= head.vh, `Alarms heading in view, below the banner (${JSON.stringify(head)})`);
+      const mid = await snap(page);
+      assert.deepEqual(mid.sim.alarms, before.sim.alarms, 'following the link acknowledged nothing');
+      assert.equal(mid.sim.log.length, before.sim.log.length, 'following the link changed nothing');
+      assert.equal(mid.sim.t, before.sim.t, 'clock unchanged');
+      await page.keyboard.press('Tab');
+      assert.ok(await page.evaluate((id) => document.activeElement === document.querySelector(`#mon-alarms button[data-ack="${id}"]`), high.id), 'one more Tab reaches Acknowledge');
+      await page.goto(URL_); await page.waitForSelector('#pf-continue');
+      assert.equal(await page.isHidden('#skip-alarms'), true, 'hidden again after leaving Run');
+    });
+
     await t.test('interlock hold pause offers "Continue with hold latched (this hold only)"; explicit, logged, alarms not acknowledged', async () => {
       await loadCase(page, 'healthy_adult'); await toRun(page);
       await page.click('#auto-full');
@@ -1443,8 +1479,11 @@ test('simulator UI smoke', { skip, timeout: 900000 }, async (t) => {
         }
         for (const href of ['#db-instructor', '#db-timing', '#db-drug-totals', '#db-limits']) {
           await page.focus(`.db-jump a[href="${href}"]`); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
-          const f = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { top: r.top, bannerBottom: document.querySelector('.sim-banner').getBoundingClientRect().bottom }; });
+          const f = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { top: r.top, text: document.activeElement.textContent.trim(), bannerBottom: document.querySelector('.sim-banner').getBoundingClientRect().bottom }; });
           assert.ok(f.top >= f.bannerBottom, `${w}: ${href} heading below the banner (${JSON.stringify(f)})`);
+          // Each link names the section it lands on (2026-12 review: "Instructor rubric" opened "Instructor debrief").
+          const label = (await page.textContent(`.db-jump a[href="${href}"]`)).trim();
+          assert.ok(f.text.startsWith(label), `${w}: link "${label}" lands on a heading that starts with the same words ("${f.text.slice(0, 60)}")`);
         }
       }
       await page.setViewportSize({ width: 1280, height: 900 });
