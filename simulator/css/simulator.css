@@ -94,6 +94,9 @@ select.input { padding-right: 1.8rem; }
 .inline-form { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin: .4rem 0; }
 .inline-form .label { margin: 0; }
 .inline-form select { min-width: 0; flex: 1 1 14rem; }
+/* WebKit (Safari's engine) lets a select's long option text widen the page even when the box itself fits, so
+   phone-width screens scrolled sideways (first WebKit run, 7 Dec 2026). Paint containment keeps it inside the box. */
+select { contain: paint; }
 .preview { color: var(--navy); font-weight: 600; }
 .error-summary { border: 2px solid var(--al-high); background: #fff1f0; border-radius: 6px; padding: .7rem 1rem; margin-bottom: 1rem; }
 .error-summary h3 { color: var(--al-high); }

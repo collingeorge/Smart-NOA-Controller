@@ -51,6 +51,27 @@ function startServer() {
 let URL_ = process.env.SIM_URL || null;
 let server = null;
 
+/** Polls fn(arg) in the page until it is truthy (default limit 30 s, like Playwright's). Used instead of
+ *  page.waitForFunction, which needs eval: WebKit applies the simulator's own CSP (script-src 'self') to it
+ *  even with bypassCSP, so every wait failed there (first WebKit run, 7 Dec 2026). page.evaluate is not affected. */
+async function waitFn(page, fn, arg = null, { timeout = 30000 } = {}) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    let v = false;
+    // A navigation during the poll destroys the context; waitForFunction retried then, and so does this.
+    try { v = await page.evaluate(fn, arg); } catch (e) { if (!/Execution context was destroyed|navigat/i.test(String(e))) throw e; }
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`waitFn: timed out after ${timeout} ms waiting for ${String(fn).slice(0, 160)}`);
+    await new Promise((r) => { setTimeout(r, 50); });
+  }
+}
+/** Learner acknowledges every open alarm in a list: clicks the first enabled Acknowledge until none is left.
+ *  (Not locator.all(): it fixes positions up front and a clicked button leaves the :not([disabled]) list, so
+ *  nth(1) vanished in WebKit, first WebKit run 7 Dec 2026.) */
+async function ackAll(page, list) {
+  const open = page.locator(`${list} button[data-ack]:not([disabled])`);
+  for (let i = 0; i < 20 && await open.count(); i++) await open.first().click();
+}
 const shot = async (page, name, full = true) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name), fullPage: full }); };
 const snap = (page) => page.evaluate(() => window.__smartNoa.snapshot());
 const lite = (page) => page.evaluate(() => window.__smartNoa.lite());
@@ -146,7 +167,7 @@ async function toRun(page) {
 const autoStatus = async (page) => { const x = await snap(page); return x.auto ? { ...x.auto, t: x.sim.t, phase: x.sim.phase, v: x.sim.v, ready: x.sim.ready } : null; };
 const simLog = async (page) => (await snap(page)).sim.log;
 /** Waits (wall clock, no simulated time) until the gate button is not in its post-click cooldown. */
-const gateIdle = (page) => page.waitForFunction(() => { const b = document.getElementById('auto-gate'); return !b || !b.dataset.busy; });
+const gateIdle = (page) => waitFn(page, () => { const b = document.getElementById('auto-gate'); return !b || !b.dataset.busy; });
 /** Clicks a button if it is visible and enabled; returns whether it was clicked. */
 async function clickIf(page, sel) { const l = page.locator(sel); if (await l.count() && await l.isVisible() && await l.isEnabled()) { await l.click(); return true; } return false; }
 /** The clinician's checklist buttons (WHO time out, index below band, missing prophylaxis). */
@@ -163,7 +184,7 @@ async function releaseHold(page) {
 }
 /** Acts as the user when the runner pauses: acknowledge HIGH alarms, release a latched hold, clinician items, press Resume. */
 async function userResolvesPause(page) {
-  for (const b of await page.locator('#mon-alarms button[data-ack]:not([disabled])').all()) await b.click();
+  await ackAll(page, '#mon-alarms');
   if (await page.isEnabled('#mon-resume')) await releaseHold(page);
   await clinicianItems(page);
   if (await page.isEnabled('#auto-resume')) await page.click('#auto-resume');
@@ -359,7 +380,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       // failed in CI (Chromium 131) from 3 Dec 2026 but passed locally (Chromium 153); the cause was not reproduced. Wait
       // (bounded) for the re-render, and on failure report what the screen and the engine showed. A view that never
       // updates still fails.
-      await page.waitForFunction(() => document.querySelector('#awv-seq')?.textContent.includes('✓ Emergence') && document.querySelector('#awv-paw')?.textContent.trim() === '—', null, { timeout: 10000 })
+      await waitFn(page, () => document.querySelector('#awv-seq')?.textContent.includes('✓ Emergence') && document.querySelector('#awv-paw')?.textContent.trim() === '—', null, { timeout: 10000 })
         .catch(() => {});
       { const seq = await page.textContent('#awv-seq'); const diag = await page.evaluate(() => ({ seqLists: document.querySelectorAll('#awv-seq').length, dialogOpen: document.getElementById('extubate-dialog').open, lastLog: (window.__smartNoa.snapshot().sim?.log || []).slice(-1).map((e) => e.message)[0], secured: window.__smartNoa.lite().airway.secured, phase: window.__smartNoa.lite().phase }));
         assert.ok(seq.includes('✓ Emergence'), `airway sequence completes at extubation; shown: ${JSON.stringify(seq.slice(-160))}; ${JSON.stringify(diag)}`); }
@@ -611,13 +632,13 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       await gate(page, 'Transfer to OR');
       // OR setup + preoxygenation: the induction gate counts down and stays disabled with the reason shown
       s = await advanceUntil(page, (x) => x.auto.current && x.auto.current.id === 'start_induction', { maxSec: 300, label: 'induction gate' });
-      await page.waitForFunction(() => document.getElementById('auto-gate').textContent.trim() === 'Approve & start induction');
+      await waitFn(page, () => document.getElementById('auto-gate').textContent.trim() === 'Approve & start induction');
       assert.ok(await page.isDisabled('#auto-gate'), 'induction disabled during preoxygenation');
       assert.ok(await page.isVisible('#auto-countdown')); assert.match(await page.textContent('#auto-countdown'), /available in \d+:\d\d/);
       assert.match(await page.textContent('#auto-unmet'), /Preoxygenation 3 min/);
       await gate(page, 'Approve & start induction');
       s = await waitAuto(page, (x) => x.current && x.current.id === 'secure_airway', { label: 'intubate gate shown' });
-      await page.waitForFunction(() => document.getElementById('auto-gate').textContent.trim() === 'Intubate (secure airway)');
+      await waitFn(page, () => document.getElementById('auto-gate').textContent.trim() === 'Intubate (secure airway)');
       assert.ok(await page.isDisabled('#auto-gate'), 'Intubate disabled before intubating conditions');
       await shot(page, 'auto-guided-induction.png');
       s = await gate(page, 'Intubate (secure airway)');
@@ -634,7 +655,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       // pauses (the clock stops), nothing is given or changed, and Resume (not Play) continues.
       await page.evaluate(() => window.__smartNoa.testClock(false));
       await page.click('[data-speed="60"]');
-      await page.waitForFunction(() => { const l = window.__smartNoa.lite(); return l.auto && l.auto.state === 'paused'; }, null, { timeout: 30000 });
+      await waitFn(page, () => { const l = window.__smartNoa.lite(); return l.auto && l.auto.state === 'paused'; }, null, { timeout: 30000 });
       const pa = await lite(page);
       await page.waitForTimeout(1000); // paused: no simulated time may pass
       s = await lite(page);
@@ -733,7 +754,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       await page.click('#auto-guided');
       await gate(page, 'Transfer to OR'); await gate(page, 'Approve & start induction');
       await advanceUntil(page, (x) => x.auto.current && x.auto.current.id === 'secure_airway' && x.auto.current.enabled, { maxSec: 900, label: 'intubate gate enabled', resolvePauses: true });
-      await page.waitForFunction(() => { const b = document.getElementById('auto-gate'); return b.textContent.trim() === 'Intubate (secure airway)' && !b.disabled; });
+      await waitFn(page, () => { const b = document.getElementById('auto-gate'); return b.textContent.trim() === 'Intubate (secure airway)' && !b.disabled; });
       await page.dblclick('#auto-gate');
       await gateIdle(page);
       const s = await autoStatus(page);
@@ -753,7 +774,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       await page.evaluate(() => window.__smartNoa.testClock(false));
       await page.click('[data-speed="60"]'); await page.click('#mon-play');
       const t0 = (await lite(page)).t;
-      await page.waitForFunction((x) => window.__smartNoa.lite().t > x, t0);
+      await waitFn(page, (x) => window.__smartNoa.lite().t > x, t0);
       await page.click('#ph-extubate'); await page.waitForSelector('#extubate-dialog[open]');
       const a = await simState(page);
       assert.equal(a.playing, false, 'clock paused while the dialog is open');
@@ -769,12 +790,12 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
         assert.ok(items.some((row) => /TOF/i.test(row)), 'TOF criterion listed');
       }
       await page.click('#extubate-dialog .btn:has-text("Cancel")');
-      await page.waitForFunction((x) => { const l = window.__smartNoa.lite(); return l.playing && l.t > x; }, b.t);
+      await waitFn(page, (x) => { const l = window.__smartNoa.lite(); return l.playing && l.t > x; }, b.t);
       const c = await simState(page);
       assert.equal(c.playing, true, 'clock resumes after the dialog closes'); assert.ok(c.t > b.t);
       assert.equal(c.airway.secured, true, 'cancel keeps the tube');
       await page.click('#mon-play'); // pause
-      await page.waitForFunction(() => !window.__smartNoa.lite().playing);
+      await waitFn(page, () => !window.__smartNoa.lite().playing);
       await page.evaluate(() => window.__smartNoa.testClock(true));
     });
 
@@ -963,7 +984,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
           const doseBefore = s.sim.regimen.dose;
           s = await palAdv(60); assert.equal(s.sim.tMin, 1440, `${id}: nothing advances while the review is open`); assert.equal(s.sim.regimen.dose, doseBefore);
           await decideAll(); s = await palSnap(); assert.equal(s.sim.pendingReview, null, `${id}: review decided`);
-          if (s.sim.paused) { for (const b of await page.locator('#pal-alarms button[data-ack]:not([disabled])').all()) await b.click(); await page.click('#pal-resume'); }
+          if (s.sim.paused) { await ackAll(page, '#pal-alarms'); await page.click('#pal-resume'); }
           s = await palAdv(360); assert.ok(s.sim.tMin > 1440, `${id}: runs after the review`);
           await page.click('#pal-debrief'); await page.waitForSelector('#pal-download'); await ethicsOpens(`${id} debrief`);
           const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#pal-download')]); assert.match(dl.suggestedFilename(), /palliative/);
@@ -1138,9 +1159,9 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
         await page.click('[data-speed="5"]');
         await page.evaluate(() => window.__smartNoa.testClock(false));
         await page.click(mode === 'full' ? '#auto-full' : '#auto-guided');
-        await page.waitForFunction(() => window.__smartNoa.lite().t > 3);
+        await waitFn(page, () => window.__smartNoa.lite().t > 3);
         await page.evaluate(() => window.__smartNoa.inject('spo2_probe_off'));
-        await page.waitForFunction(() => { const a = window.__smartNoa.lite().auto; return a && a.state === 'paused'; }, null, { timeout: 30000 });
+        await waitFn(page, () => { const a = window.__smartNoa.lite().auto; return a && a.state === 'paused'; }, null, { timeout: 30000 });
         // NO click here: the panel must already show the pause, its reason and the action, with Resume enabled.
         await page.waitForSelector('#auto-paused:not([hidden])', { timeout: 5000 });
         const head = await page.textContent('#auto-paused-head');
@@ -1150,7 +1171,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
         assert.ok(await page.isEnabled('#auto-resume'), `${mode}: Resume enabled`);
         assert.ok(await page.isDisabled('#auto-pause'), `${mode}: Pause disabled`);
         assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'auto-resume', `${mode}: focus moved to Resume`);
-        await page.waitForFunction(() => /Paused/.test(document.getElementById('live-assertive').textContent), null, { timeout: 5000 });
+        await waitFn(page, () => /Paused/.test(document.getElementById('live-assertive').textContent), null, { timeout: 5000 });
         assert.ok((await lite(page)).playing === false, `${mode}: clock stopped`);
         await page.evaluate(() => window.__smartNoa.testClock(true));
         await page.click('[data-speed="20"]');
@@ -1181,7 +1202,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       assert.equal(mid.sim.t, before.sim.t, 'tabbing did not advance the clock');
       assert.equal(mid.sim.log.length, before.sim.log.length, 'tabbing changed nothing');
       await page.keyboard.press('Enter');
-      await page.waitForFunction((sel) => document.querySelector(sel) && document.querySelector(sel).disabled, ackSel);
+      await waitFn(page, (sel) => document.querySelector(sel) && document.querySelector(sel).disabled, ackSel);
       assert.equal((await page.textContent(ackSel)).trim(), 'Acknowledged', 'UI shows Acknowledged');
       // Focus stays somewhere usable: an enabled, visible element inside the Alarms panel, not the page body. Wait a
       // few frames first: the browser moves focus off a just-disabled button only on a later rendering update.
@@ -1249,7 +1270,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       // first pause: the HIGH sensor-fault alarm (the interlock reads the unusable value on the next second)
       await advanceUntil(page, (x) => x.auto && x.auto.state === 'paused', { maxSec: 30, chunk: 1, label: 'alarm pause' });
       assert.ok(await page.isHidden('#auto-hold-continue'), 'not offered for an alarm-only pause');
-      for (const b of await page.locator('#mon-alarms button[data-ack]:not([disabled])').all()) await b.click();
+      await ackAll(page, '#mon-alarms');
       await page.click('#auto-resume');
       await advanceUntil(page, (x) => x.auto && x.auto.state === 'paused', { maxSec: 30, chunk: 1, label: 'hold pause' });
       await page.waitForSelector('#auto-hold-continue:not([hidden])');
@@ -1261,7 +1282,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       assert.ok(st.sim.interlocks.holdLatched, 'hold not released');
       const iChoice = log.findIndex((l) => /Clinician chose to continue with hold latched/.test(l.message));
       assert.ok(!log.slice(iChoice).some((l) => /Alarm acknowledged/.test(l.message)), 'the choice acknowledges no alarm');
-      if (st.auto.state === 'paused') { for (const b of await page.locator('#mon-alarms button[data-ack]:not([disabled])').all()) await b.click(); await page.click('#auto-resume'); }
+      if (st.auto.state === 'paused') { await ackAll(page, '#mon-alarms'); await page.click('#auto-resume'); }
       const after = await adv(page, 20);
       assert.equal(after.auto.state, 'running', 'the same hold does not pause again');
       await page.click('#auto-takeover');
@@ -1307,7 +1328,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       if (!(await lite(page)).playing) await page.click('#mon-play');
       // Manual control (2026-12): a new unacknowledged HIGH alarm stops the clock once, with a message; nothing is
       // acknowledged or given. map_critical is already active, so Play stops at once; Play again continues.
-      await page.waitForFunction(() => /Clock stopped — new HIGH alarm/.test(document.getElementById('mon-feedback').textContent), null, { timeout: 5000 });
+      await waitFn(page, () => /Clock stopped — new HIGH alarm/.test(document.getElementById('mon-feedback').textContent), null, { timeout: 5000 });
       assert.equal((await lite(page)).playing, false, 'clock stopped by the new HIGH alarm');
       assert.ok((await simState(page)).alarms.some((a) => a.id === 'map_critical' && a.active && !a.acknowledged), 'the clock stop acknowledged nothing');
       assert.match(await page.textContent('#mon-feedback'), /Nothing has been given or changed\. Review the patient, then press Play to continue\./);
@@ -1320,7 +1341,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       const live = new Set([await msg()]);
       for (let i = 0; i < 40 && live.size < 4; i++) {
         await keepPlaying(); // a further new HIGH alarm stops the clock once more
-        await page.waitForFunction(([q, prev]) => { const el = document.querySelector(q); return !el || !window.__smartNoa.lite().playing || el.closest('li').querySelector('.alarm__msg').firstChild.textContent !== prev; }, [sel, await msg()], { timeout: 10000 });
+        await waitFn(page, ([q, prev]) => { const el = document.querySelector(q); return !el || !window.__smartNoa.lite().playing || el.closest('li').querySelector('.alarm__msg').firstChild.textContent !== prev; }, [sel, await msg()], { timeout: 10000 });
         assert.ok(await same(), `same element while playing at 20x (text ${live.size})`);
         live.add(await msg());
       }
@@ -1328,7 +1349,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       await keepPlaying();
       await btn.click();
       assert.ok(await same(), 'still the same element after the click');
-      await page.waitForFunction((q) => document.querySelector(q).disabled, sel, { timeout: 5000 });
+      await waitFn(page, (q) => document.querySelector(q).disabled, sel, { timeout: 5000 });
       x = await simState(page);
       assert.ok(x.alarms.some((a) => a.id === 'map_critical' && a.acknowledged), 'map_critical acknowledged by the click');
       assert.equal(await btn.textContent(), 'Acknowledged');
@@ -1365,11 +1386,11 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
       const t0 = (await palSnap()).sim.tMin;
       await page.click('#pal-play'); await btn.focus(); // the click moved focus to Play; put it back on the button
       const t1 = (await palSnap()).sim.tMin;
-      await page.waitForFunction((m) => window.__smartNoa.pal().sim.tMin > m + 3, Math.max(t0, t1), { timeout: 10000 });
+      await waitFn(page, (m) => window.__smartNoa.pal().sim.tMin > m + 3, Math.max(t0, t1), { timeout: 10000 });
       assert.ok(await same(), 'same element after timer refreshes');
       assert.ok(await btn.evaluate((el) => document.activeElement === el), 'focus kept while playing');
       await btn.click();
-      await page.waitForFunction((q) => { const el = document.querySelector(q); return !el || el.disabled; }, sel, { timeout: 5000 });
+      await waitFn(page, (q) => { const el = document.querySelector(q); return !el || el.disabled; }, sel, { timeout: 5000 });
       s = await palSnap();
       assert.ok(!s.sim.alarms.some((a) => a.id === al.id && !a.acknowledged), `${al.id} acknowledged by the click`);
       if ((await page.textContent('#pal-play')).trim() === 'Pause') await page.click('#pal-play');
@@ -1446,7 +1467,7 @@ test(`simulator UI smoke (${ENGINE})`, { skip, timeout: 900000 }, async (t) => {
         assert.match(await page.textContent('#as-guided-note'), /Guided case, step 1 of 3/);
         await page.click('#as-continue'); assert.match(await page.textContent('#pl-guided-note'), /Guided case, step 2 of 3/);
         await page.click('#pl-continue'); await page.waitForSelector('#mon-glance');
-        await page.waitForFunction(() => document.getElementById('auto-panel').classList.contains('auto-panel--active'));
+        await waitFn(page, () => document.getElementById('auto-panel').classList.contains('auto-panel--active'));
         assert.equal(await page.evaluate(() => document.getElementById('auto-intro-box').open), false, `${w}: explanation collapsed once guided mode starts`);
         assert.equal((await page.textContent('#auto-pause')).trim(), 'Pause guided mode');
         assert.equal((await page.textContent('#auto-resume')).trim(), 'Resume guided mode');
