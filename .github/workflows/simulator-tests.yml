@@ -49,7 +49,9 @@ jobs:
     # 2026-12 external audit: the browser suite ran only in Chromium. The same suite runs here in Firefox and in
     # WebKit (the engine behind Safari). Playwright's WebKit build on Linux is close to Safari but not identical.
     name: Web simulator — browser tests (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: Playwright 1.49.1 cannot install WebKit's system libraries on ubuntu-latest (26.04;
+    # libicu74, libxml2, libvpx9, libx264-164 not found, first CI run 7 Dec 2026).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
