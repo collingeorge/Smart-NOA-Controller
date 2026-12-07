@@ -70,7 +70,7 @@ jobs:
       - name: Browser smoke test (${{ matrix.browser }})
         env:
           SMOKE_BROWSER: ${{ matrix.browser }}
-          DEBUG: pw:browser
+          DEBUG: pw:browser,pw:api
         run: node --test tests/ui.smoke.mjs
 
   lint:
