@@ -15,7 +15,7 @@ The program has four stages, each with a go/no-go gate:
 3. **Simulation-center usability study:** anesthesia clinicians use the live display in full-scale simulated cases.
 4. **Randomized controlled trial:** advisory display versus usual care in adults receiving opioid-sparing infusions (dexmedetomidine, ketamine, lidocaine). The primary outcome is the time-weighted average of mean arterial pressure below 65 mmHg, computed by software from monitor data.
 
-The paper gives the engineering design (block diagram, safety architecture, parts list), the regulatory route, the trial protocol with a sample-size estimate, and an adversarial review of the plan's weak points.
+The paper gives the engineering design (block diagram, safety architecture, parts list), the engineering drawings and build sequence for a working model (section 5A), the regulatory route, the trial protocol with a sample-size estimate, and an adversarial review of the plan's weak points.
 
 **What this paper does not claim.** It does not claim that Smart-NOA improves outcomes, that its thresholds are clinically correct, or that closed-loop drug delivery is a goal of this program. Automated control would need its own evidence base, standards work (IEC 60601-1-10) and investigational device exemption, and is out of scope.
 
@@ -89,13 +89,13 @@ The system is a one-way pipeline from the operating-room devices to a display. T
 
 ![Figure 1. Block diagram: operating-room devices feed an isolated edge computer over read-only links; the edge computer feeds an advisory display; the clinician acts on the devices by hand.](docs/clinical-evaluation/fig1-architecture.jpg)
 
-*Figure 1. System architecture. Read-only, isolated links run from the operating-room devices to the edge computer; there is no write path back. The watchdog blanks advice that is not refreshed, and the separate second channel (section 4.1) blanks it when the two calculations disagree. Illustration only: no such system has been built.*
+*Figure 1. System architecture. Read-only, isolated links run from the operating-room devices to the edge computer; there is no write path back. The watchdog blanks advice that is not refreshed, and the separate second channel (section 4.1) blanks it when the two calculations disagree. Illustration only: no such system has been built. The engineering drawings in section 5A govern.*
 
 **Pipeline (stages 2–4, read-only, advisory):** operating-room devices → read-only acquisition → signal validity → rules → alert manager → display → clinician. A watchdog and log sit alongside the engine. The only path back to the patient is the clinician acting by hand.
 
 Data flow, top to bottom:
 
-1. **Devices.** Existing operating-room equipment: patient monitor, processed-EEG monitor, anesthesia machine and infusion pumps. Nothing is added to the patient.
+1. **Devices.** Existing operating-room equipment: patient monitor, processed-EEG monitor, anesthesia machine and infusion pumps (the anesthesia machine is not connected in the builds in section 5A). Nothing is added to the patient.
 2. **Acquisition.** A read-only interface collects time-stamped numerics every 1–2 seconds through documented vendor data-export ports, using Vital Recorder \[Lee 2018\] or an equivalent collector. Vital Recorder is a widely used free research tool. Its published report documents recording success (98.5% of cases), not accuracy against a reference, so stage 1 verifies its output. Links are electrically isolated. Waveforms are recorded for later analysis but are not used by the rules.
 3. **Signal validity.** The simulator's fail-safe is extended to real data. A value that is missing, out of range, stale (older than a set age) or flagged by the device as poor quality suppresses advice for that parameter and shows "advice unavailable". It never produces a silent pass.
 4. **Rules.** The Smart-NOA rule set, turned into alert rules:
@@ -140,6 +140,7 @@ Risk management follows ISO 14971:2019. The initial hazard list:
 | Alarm fatigue | Too many low-value alerts | Alert-burden gate before any alert is shown (section 12); low-priority messages rate-limited; no audible tone for low priority | Stage 2 gate |
 | Automation bias or over-reliance | Clinician trusts the display over the monitor | Advisory wording; training; display never shows "all clear"; misses seeded in stage 3 scenarios | Stage 3 |
 | Stale advice | Engine or acquisition freeze | Independent watchdog blanks the advice area after a set heartbeat timeout; data-age check on every value | Stage 1 fault injection |
+| Real event hidden as artifact | A true, fast fall in MAP or HR is marked as a sudden-drop artifact | Sudden-drop suppression capped in time (section 5A.4); after the cap the value is valid and the rules run; monitor alarms unaffected | Stage 1b replay; stage 1 fault injection |
 | Wrong patient or wrong room | Case not bound to the right device feed | Case start binds room, monitor and patient identifiers, shown on screen; mismatch blocks advice | Stages 1 and 3 |
 | Dose-entry error | Typing or unit error on the display | Fixed units; range checks; confirmation of out-of-range entries; the anesthesia record stays the legal record | Stage 3 |
 | Interference with clinical equipment | Leakage current, network load, polling outside vendor limits | ME-system design (IEC 60601-1 clause 16) with isolation; biomedical engineering acceptance test; vendor-documented polling rates only | Stage 1 |
@@ -263,6 +264,363 @@ The program needs no new patient-connected hardware. It reads equipment the oper
 | Alert manager and display | New | To be developed under IEC 62304 and IEC 62366-1 |
 | Operating system | Hardened, minimal build | Signed updates only |
 | Statistics | R or equivalent | Analysis scripts version-controlled and fixed before unblinding |
+
+## 5A. Building the working model: engineering design and implementation
+
+The working model is built in six builds, B0 to B5. B4 is the first to go near a patient, in shadow mode with no display, and B5 adds the display after gate 3. Each build adds one layer to the previous one and has its own acceptance tests (section 5A.6). The figures below are the engineering drawings for that model. They are drawn as text so that they stay exact in every copy of this paper; illustrated versions may be added, but these drawings govern.
+
+| Build | What it is | Hardware | Proves | Stage |
+| --- | --- | --- | --- | --- |
+| B0 | Replay engine | Workstation only | The ported rules give the same decisions as the simulator, on recorded cases | 1b |
+| B1 | Bench rig | Patient simulator, real monitor, edge computer, lab screen | Live acquisition, latency and the display path work end to end | 1a |
+| B2 | Safety hardware | B1 plus receive-only links or read-request proxy, independent channel, watchdog, blanking relay, UPS | No write path exists; disagreement and stalls blank the advice | 1a |
+| B3 | Verification build | B2 under fault injection and a 72-hour run, on a lab replica of the isolated network | Every fault ends in "advice unavailable" or a correct alert | 1a |
+| B4 | Operating-room build | B3 hardware per room, isolated network, time server, no display | Data quality and alert rates on real cases, with care unchanged | 2 |
+| B5 | Display build | B4 plus the advisory display and the unavailable panel | Clinicians can use the display safely; blanking still works with it in place | 3, then 4 |
+
+The advisory display is added only in B5, after gate 3 (stage 3 and the intervention arm of stage 4). No build has a path that can change a pump, the anesthesia machine or the patient monitor.
+
+The numbers in this section are of three kinds. Values already set in this paper (1–2 s sampling, 60 s MAP duration, 5 s latency target) are cited to their sections. Values marked *design value* are engineering starting points proposed here and fixed by stage 1 testing. Clinical thresholds are not set here: they come from the clinical protocol (section 8) and the clinical review.
+
+### 5A.1 Hardware block diagram (Figure E1)
+
+Data flows one way, from the existing operating-room devices to the advisory display; the only path back to the patient is the clinician. Double lines mark isolation boundaries; arrows show the direction data is allowed to travel.
+
+```text
+Figure E1. Hardware block diagram, one operating room (builds B2 to B5; display from B5)
+
+  OPERATING-ROOM DEVICES    ONE-WAY LINKS          ADVISORY SYSTEM
+  (already in the room)     (Figure E2)            (isolated network segment, no internet route)
+
+  +------------------+
+  | Patient monitor  |--RX-only or proxy-->+
+  +------------------+                     |
+  +------------------+                     |     +--------------+
+  | Processed-EEG    |--RX-only----------->+---->|  ISOLATORS   |
+  | monitor          |                     |     | 1 per device |
+  +------------------+                     |     +------+-------+
+  +------------------+                     |            |
+  | Infusion pumps   |--RX-only or proxy-->+            +--------------------+
+  | (read-out only)  |  where supported                 |                    | same inputs
+  +------------------+                                  v                    v
+  +------------------+                     +------------------------+  +--------------------+
+  | Anesthesia       |   not connected     | EDGE COMPUTER          |  | INDEPENDENT SAFETY |
+  | machine          |                     | M1-M6 (Figure E3)      |->| CHANNEL (Fig. E5)  |
+  +------------------+                     | TPM 2.0, encrypted SSD |  | compares results   |
+                                           +---+---------------+----+  +---------+----------+
+                                               | heartbeat     | advice          |
+                                               v               |                 |
+                                    +-------------------+      |                 |
+                                    | HARDWARE WATCHDOG |      |                 |
+                                    +---------+---------+      |                 |
+                                              | blank          v                 | blank
+                                              |   +--------------------------+   |
+                                              +-->| ADVISORY DISPLAY         |<--+
+                                                  | (after gate 3): alerts,  |
+                                                  | "advice unavailable",    |
+                                                  | dose entry               |
+                                                  +------------+-------------+
+                                                               |
+                                                               v
+                                                  ANESTHESIA CLINICIAN 
+                                                  decides; changes pumps by hand
+
+  Support: isolation transformer -> UPS -> all advisory hardware. Time server (NTP) for
+  devices, computers and logs. De-identified log copy -> research database after each case.
+```
+
+Three properties of this drawing are acceptance criteria in stage 1, not descriptions:
+
+- **One-way links.** Every device link is receive-only or passes through a read-request proxy (Figure E2). No cable from the edge computer can carry a command to a device.
+- **Two ways to blank the advice.** The independent channel and the hardware watchdog each drive their own blank signal to the display. Either one alone removes advice from the screen.
+- **The anesthesia machine is not connected.** Its data, if wanted later, would come through the patient monitor or a separate receive-only link added by a protocol amendment.
+
+### 5A.2 Read-only wiring (Figure E2)
+
+"No actuation" is made a property of the wiring. Which of the two designs a device gets depends on its export protocol, confirmed for each device model in build B1.
+
+```text
+Figure E2a. Push-only serial export (device sends data without being asked)
+
+  DEVICE data-export port        ISOLATOR (medical-grade,        EDGE COMPUTER serial port
+  (RS-232, DB9 shown)            galvanic)                       (USB-serial adapter)
+
+  pin 3 TXD  device sends  ----->[ channel A ]-----------------> pin 2 RXD  computer receives
+  pin 2 RXD  device receives      (no conductor)                  pin 3 TXD  computer sends
+  pin 5 GND  ------------------->[ isolated ground ]-----------> pin 5 GND  isolated side
+
+  The conductor that could carry data toward the device is absent from the cable.
+  If the device needs handshake inputs (CTS, DSR, DCD) before it sends, they are jumpered
+  at the device-side connector (RTS to CTS; DTR to DSR and DCD). No handshake conductor
+  runs to the computer, so the computer cannot toggle a line that might reset the device.
+  Pin numbers are the DB9 DTE convention; each device's manual governs its own pinout.
+
+Figure E2b. Polled export (device answers requests, e.g. over Ethernet; most pumps)
+
+  EDGE COMPUTER                READ-REQUEST PROXY (separate small board)             DEVICE
+                               +------------------------------------------+
+  read request  ------------>  | 1. parse the frame                       |
+                               | 2. compare with the ALLOWLIST:           |
+                               |    only the documented read and          |  ----> request
+                               |    keep-alive messages for this model    |
+                               | 3. allowed  -> forward unchanged         |
+                               |    anything else -> drop and log         |
+  data reply    <------------  | 4. replies pass back unchanged           |  <---- data
+                               | 5. rate limit at the vendor's documented |
+                               |    polling rate                          |
+                               | allowlist in read-only memory; updated   |
+                               | only by physical access + signed image   |
+                               +------------------------------------------+
+  The edge computer has no network route to the device except through the proxy.
+```
+
+| Check (build B2) | Method | Pass |
+| --- | --- | --- |
+| Serial cable | Continuity test of every conductor | Only two conductors run to the computer: device TXD to computer RXD, and isolated ground |
+| Proxy allowlist | Send every message type in the vendor protocol, plus malformed and random frames | Only allowlisted read and keep-alive messages reach the device; all others dropped and logged |
+| Proxy bypass | Attempt to reach the device from the edge computer by every interface | No route except through the proxy |
+| Polling rate | Measure request rate at the device port for 24 h | At or below the vendor's documented rate |
+
+### 5A.3 Software modules, data record and timing (Figure E3)
+
+The edge software is six modules in a fixed pipeline, each a separate process that passes one record type to the next. Each module numbers its outputs in sequence. A module that fails or falls behind stops advancing its number, and the watchdog then blanks the advice (Figure E5).
+
+```text
+Figure E3. Software pipeline on the edge computer (one case)
+
+  [M1 ACQUIRE] --> [M2 VALIDATE] --> [M3 RULES] --> [M4 ALERT MGR] --> [M5 DISPLAY]
+   per-device       per-parameter     drug-context     priority,          alert list,
+   adapters;        status: VALID |   hemodynamic,     latching,          "advice
+   timestamps;      UNAVAILABLE       timing, dose     two-step ack,      unavailable",
+   unit check       + reason          checks           rate limit, cap    dose entry
+        |                |                 |                |                 |
+        +----------------+--------+--------+----------------+-----------------+
+                                  v
+                         [M6 EVENT LOG]  append-only, every record and action,
+                                         hash-chained; de-identified export after case
+
+  A supervisor pulses the watchdog only while every module's output advanced in 3 s.
+  Dose entries from M5 go back to M3 as input records; nothing leaves the edge computer
+  toward a device.
+```
+
+The record passed from M1 to M2 is one value with its source and time. A proposed form:
+
+```json
+{
+  "case_id": "site01-or3-000123",
+  "param": "MAP",
+  "value": 63,
+  "unit": "mmHg",
+  "source": "monitor/art1",
+  "device_time": "2027-03-02T09:41:17.000Z",
+  "receive_time": "2027-03-02T09:41:17.412Z",
+  "device_quality": "ok",
+  "seq": 4182
+}
+```
+
+M2 adds `status` (`VALID` or `UNAVAILABLE`) and, if unavailable, a `reason` (`missing`, `out_of_range`, `stale`, `device_flag`, `sudden_drop`). M3 reads only records with status `VALID`; for any other status it reports "advice unavailable" for the rules that need that parameter.
+
+| Module | Job | Source in the simulator (oracle, not shipped code) |
+| --- | --- | --- |
+| M1 Acquire | Device adapters, timestamps, unit normalization | None: new code. Vital Recorder \[Lee 2018\] or a vendor client supplies the device side. |
+| M2 Validate | Missing, range, stale, device flag, sudden-drop checks per parameter | `simulator/engine/interlocks.js` (`isValidReading`, the sensor fail-safe in `InterlockCore`); `smart_noa_controller.py` |
+| M3 Rules | HR and MAP rules with drug context; repeat-interval, ceiling and timing checks | `InterlockCore` HR and MAP holds; `simulator/engine/timing.js` (`repeatBolusHold`, `labelRepeatHold`, `liveTimingChecks`); `simulator/engine/dosing.js` |
+| M4 Alert manager | Priority, latching, two-step acknowledgement, rate limit, hourly cap | `simulator/engine/alarms.js` (priority ranks); the two-step logged release in `InterlockCore` |
+| M5 Display | Alert list, "advice unavailable", dose entry with fixed units | None: new code, built under IEC 62366-1 |
+| M6 Event log | Append-only log, export | The simulator's audit log, as a format reference |
+
+The simulator code is the test oracle, not the product. Names such as holds and release refer to the simulator's teaching interlocks; the product has no hold or release function and no path to a pump. Following section 6, M2 to M4 are re-implemented from a written requirements specification, and the 464 engine tests and the Python parity tests are run against the new code.
+
+| Timing step | Budget (design value) |
+| --- | --- |
+| Device sampling interval | 1–2 s (section 3) |
+| M1 receive and parse | 0.5 s |
+| M2 + M3 + M4 evaluation | 0.1 s |
+| M5 screen update | 0.5 s |
+| Total, condition met to alert on screen, 95th percentile | at or below 5 s (section 7, stage 1a) |
+| Stale-value limit in M2 | 5 s without a new value |
+| Time without progress from any module before the watchdog blanks advice | 3 s |
+
+The minimum durations in the rules (for example 60 s for MAP, section 4) come before this budget: the 5 s target is measured from the moment a rule's condition, including its duration, is met.
+
+### 5A.4 Alert state machine for one rule (Figure E4)
+
+Each rule is a small state machine with six states, run once per new value. The example is the drug-context low-MAP rule; the low-HR rule has the same shape with its own threshold and duration. Only a clinician's touch moves an alert through acknowledgement, and no state sends anything to a device.
+
+```text
+Figure E4. State machine: "MAP below threshold while dexmedetomidine, ketamine or lidocaine runs"
+
+   T = MAP threshold (clinical protocol, section 8; 65 mmHg proposed)
+   D = minimum duration (60 s, section 4)     C = clear time (60 s, design value)
+   R = reminder interval (5 min, design value; to be checked against IEC 60601-1-8)
+   Inputs each second: invasive MAP status (VALID or UNAVAILABLE) and infusion status
+   (RUNNING, NOT RUNNING or UNKNOWN), both from M2
+
+   from NORMAL or PENDING, when MAP is UNAVAILABLE
+   or infusion status is UNKNOWN (PENDING timer resets)
+          |
+          v
+  +--------------------+
+  | UNAVAILABLE        |
+  | shows "advice      |  both inputs usable again
+  | unavailable" or    |---------------------+
+  | "drug context      |                     |
+  | unavailable" + why |                     v
+  +--------------------+         +---------------+
+                                 |    NORMAL     |<--------------------------------+
+                                 | nothing shown |                                 |
+                                 +-------+-------+                                 |
+              MAP < T and infusion       |       ^  condition false                |
+              RUNNING                    v       |  before D elapses               |
+                                 +---------------+                                 |
+                                 |    PENDING    |                                 |
+                                 | timer runs;   |                                 |
+                                 | nothing shown |                                 |
+                                 +-------+-------+                                 |
+              condition true for D       |                                         |
+                                         v                                         |
+                                 +---------------+                                 |
+                       +-------->|    ACTIVE     |  latched; high priority         |
+                       |         | names rule,   |  (proposed, pending IEC         |
+                       |         | values, drugs |  60601-1-8 review); stays       |
+                       |         +-------+-------+  even if MAP recovers           |
+                       |  clinician touch 1:     |                                 |
+                       |  "seen"                 v                                 |
+                       |         +---------------+                                 |
+                       |         |     SEEN      |  tone off; banner stays;        |
+                       |         |               |  second touch needed            |
+                       |         +-------+-------+                                 |
+                       |  clinician touch 2:     |                                 |
+                       |  "acknowledged"         v                                 |
+                       |         +---------------+                                 |
+     condition still   +---------| ACKNOWLEDGED  |  condition false for C          |
+     true after R                | listed, not   |---------------------------------+
+     (reminder)                  | flashing      |
+                                 +---------------+
+
+  ACTIVE, SEEN and ACKNOWLEDGED never move to UNAVAILABLE. If an input becomes unusable
+  while an alert is in one of them, the alert keeps its state and is marked "data
+  unavailable since hh:mm:ss" until the input is usable again.
+  Every transition is written to the event log with time, values and, for touches, the user.
+```
+
+The validity checks that decide `VALID` or `UNAVAILABLE` in M2 run in a fixed order, and the first failure wins:
+
+1. **Missing**: no value, or not a finite number.
+2. **Device flag**: the device marks the value as poor quality, artifact or in calibration (for an arterial line, zeroing or flush, where the device reports it).
+3. **Stale**: no new value for longer than the stale limit (5 s, design value), measured on the edge computer's monotonic clock from the time of receipt. Device time is used only for ordering and logging.
+4. **Out of range**: outside plausibility limits set from the device's measurement range. The simulator's 0–300 limits are for simulation only and are not reused.
+5. **Sudden drop**: a fall faster than a set rate, which in the simulator latched a hold. Here it marks the value `UNAVAILABLE` with reason `sudden_drop` until the value is stable for the stale limit, for at most 30 s (design value). After that the value is VALID again, so a real and continuing fall still reaches the rules. The drop rate is set from stage 1b replay data, not taken from the simulator.
+
+The MAP rule runs on invasive arterial pressure only. Non-invasive MAP, measured every few minutes, cannot meet the stale limit or the 60 s duration and is out of scope. Infusion status is `UNKNOWN` unless a pump read-out or a clinician entry gives the current state, and the drug-context rules then show "drug context unavailable". Low MAP without drug context is left to the patient monitor's own alarm, which this system never changes.
+
+### 5A.5 Independent safety channel and watchdog (Figure E5)
+
+Two independent mechanisms can blank the advice area, and neither depends on the edge computer's software being correct. The safety channel catches wrong advice; the watchdog catches frozen advice.
+
+```text
+Figure E5. Diverse check and blanking path
+
+  device data: push links via the isolators; polled devices via the read-request proxy
+  clinician dose and infusion entries: from M5 on the edge computer (shared input)
+        |                                     |
+        v                                     v
+  +-----------------------------+     +--------------------------------+
+  | EDGE COMPUTER               |     | INDEPENDENT SAFETY CHANNEL     |
+  | M1-M6, primary code         |     | separate processor board;      |
+  | (language A)                |     | high-priority rules only,      |
+  |                             |     | written separately from the    |
+  | publishes each second its   |---->| same requirements (language B) |
+  | high-priority alert states  |     | and compares results each      |
+  |                             |     | second                         |
+  | SUPERVISOR: pulses the      |     | pulses "agree" only while the  |
+  | watchdog only while every   |     | results agree, or disagree for |
+  | module's output sequence    |     | less than W (design value 3 s) |
+  | number advanced in 3 s      |     |                                |
+  +--------------+--------------+     +---------------+----------------+
+                 | toggling pulse                     | toggling pulse
+                 v                                    v
+  +-----------------------------+     +--------------------------------+
+  | HARDWARE WATCHDOG           |     | MISSING-PULSE DETECTOR         |
+  | missing-pulse detector      |     |                                |
+  +--------------+--------------+     +---------------+----------------+
+                 | pulse missing                      | pulse missing
+                 +-----------------+------------------+
+                                   v
+                 +-----------------------------------------+
+                 | BLANKING RELAY (normally blank)         |
+                 | advice shows only while BOTH pulses are |
+                 | present; otherwise it disconnects the   |
+                 | edge computer's video from the display  |
+                 | and lights a separately powered panel:  |
+                 | "ADVICE UNAVAILABLE - use the patient   |
+                 |  monitor"                               |
+                 +-----------------------------------------+
+
+  The watchdog blanks; it does not reboot the computer automatically. After any restart,
+  latched alerts are restored from the event log (M6) before advice is shown again.
+```
+
+- **Fails towards blank.** The relay is normally blank, and advice shows only while both toggling pulses arrive. A line held at a fixed level by a hung board, a cut wire or a dead board therefore blanks the display, and the blank message comes from a separately powered panel, not from the edge computer.
+- **Why a window W.** The two channels read the same values a fraction of a second apart, so brief disagreement at a threshold crossing is expected. Disagreement that lasts longer than W is treated as a fault and logged with both results.
+- **Scope.** The safety channel checks only the high-priority rules (drug-context HR and MAP, and signal validity for those parameters). Timing and dose-entry checks are lower risk and stay single-channel.
+- **What it cannot catch.** An error in the shared requirements specification appears in both channels, and so does an error in an input both channels share: clinician dose and infusion entries reach both only through M5, and data from polled devices passes the same proxy. That is why the rules are also checked exhaustively by model checking and against blinded adjudication in stage 1b (section 4.1).
+
+### 5A.6 Build sequence and acceptance tests
+
+Each build starts only when the previous one has passed its tests, and each build's test record becomes part of the design history file (section 6).
+
+**B0: replay engine (software only).**
+
+1. Write the requirements specification for M2 to M4 from `SAFETY_DESIGN.md` and section 4, one numbered requirement per rule, threshold and state transition.
+2. Re-implement M2 to M4 from that specification, not by copying simulator code.
+3. Run the simulator's engine tests and Python parity cases against the new code as an oracle; investigate every difference.
+4. Read recorded cases from VitalDB with its Python package (`vitaldb.load_case(caseid, track_names, interval=1)`), using tracks such as `Solar8000/ART_MBP`, `Solar8000/HR` and the dexmedetomidine pump rates `Orchestra/DEX2_RATE` and `Orchestra/DEX4_RATE` \[Lee 2022\]. VitalDB has no ketamine or lidocaine pump tracks, so replay tests those rules only for hemodynamics, not drug context.
+5. Feed the cases through M2 to M4 at 1-s intervals and write every state transition to M6.
+
+*Accept when:* identical decisions to the oracle on all shared cases; every requirement traced to a test; model checking of each state machine finds no unreachable state and no path from `UNAVAILABLE` to an alert without `VALID` data.
+
+**B1: bench rig.**
+
+1. Connect the vital-signs simulator to the loaned patient monitor; connect the monitor's export port to the edge computer through an isolator.
+2. Write the M1 adapter for that monitor model, or configure Vital Recorder for it, after confirming the model is supported.
+3. Add M5 on a lab screen (no clinical display yet).
+4. Step each simulated value across its threshold and measure the time to screen.
+
+*Accept when:* end-to-end latency meets the section 7 target over at least 500 timed threshold crossings (design value); timestamps agree with the time server to within 1 s (design value).
+
+**B2: safety hardware.**
+
+1. Replace the bench cables with receive-only cables or install the read-request proxy (Figure E2).
+2. Add the independent safety channel, the hardware watchdog and the normally-blank display line (Figure E5).
+3. Power everything through the isolation transformer and UPS.
+
+*Accept when:* every Figure E2 check passes; holding either pulse line at a fixed level, cutting it, stalling any module or making the two channels disagree blanks the display and lights the unavailable panel within the timeouts in 5A.3 and 5A.5.
+
+**B3: verification build.**
+
+Run the full stage 1a table in section 7 on the B2 hardware, connected to a lab replica of the site's isolated network segment: fault injection, the no-write-path test, the 72-hour endurance run, electrical safety and the penetration test.
+
+*Accept when:* every stage 1a criterion is met and signed. This is gate 2's engineering half.
+
+**B4: operating-room build.**
+
+1. Install one B3 set per room on the isolated segment, with the time server and research database (section 5).
+2. Biomedical engineering acceptance test in each room.
+3. Case-start binding of room, monitor and patient identifiers (section 4).
+4. Run in shadow mode for stage 2: no display, logs only.
+
+*Accept when:* the biomedical engineering acceptance test is signed for each room, and the first 10 shadow cases (design value) show valid data for each parameter before the 150-case study begins.
+
+**B5: display build (stage 3, then the stage 4 intervention arm).**
+
+1. Add the advisory display, its mounting arm and the separately powered unavailable panel to a B4 set.
+2. Run the IEC 62366-1 formative rounds and the stage 3 summative test (section 7).
+3. Repeat the B2 blanking tests and the B3 fault injection with the display connected.
+
+*Accept when:* the summative test shows no unresolved use error on a critical task (gate 4), and every blanking and fault test passes with the display in place.
 
 ## 6. Software lifecycle and regulatory pathway
 
