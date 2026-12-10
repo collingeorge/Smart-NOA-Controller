@@ -17,7 +17,7 @@ The program has four stages, each with a go/no-go gate:
 
 The paper gives the engineering design (block diagram, safety architecture, parts list), the engineering drawings and build sequence for a working model (section 5A), the regulatory route, the trial protocol with a sample-size estimate, and an adversarial review of the plan's weak points.
 
-**What this paper does not claim.** It does not claim that Smart-NOA improves outcomes, that its thresholds are clinically correct, or that closed-loop drug delivery is a goal of this program. Automated control would need its own evidence base, standards work (IEC 60601-1-10) and investigational device exemption, and is out of scope.
+**What this paper claims, and what it does not.** It claims only properties of the design that can be tested before any trial: the system cannot act on the patient, fails visibly, keeps its alert load within set limits and leaves the patient monitor in charge; section 4.1 lists each claim with its test and its status today. It does not claim that Smart-NOA makes patients safer or improves outcomes, that its thresholds are clinically correct, or that closed-loop drug delivery is a goal of this program. Automated control would need its own evidence base, standards work (IEC 60601-1-10) and investigational device exemption, and is out of scope.
 
 ## 1. Background and rationale
 
@@ -182,6 +182,32 @@ Smart-NOA's advantage is architectural. It shares the advisory category with pre
 | 4. Monitor first | Never silences or changes monitor alarms; never shows "all clear" | Stage 3 usability scenarios |
 
 Not claimed before stage 4: that patients are safer with Smart-NOA than with usual care.
+
+**Claims register.** Each claim is tied to the mechanism behind it, the test that would prove it and its status on 10 December 2026. Five claims are about the device and can be tested before any patient is enrolled; the sixth is about patients, and no test before stage 4 can support it.
+
+| Claim | Sub-claim | Mechanism | Proof | Status |
+| --- | --- | --- | --- | --- |
+| C1. Cannot act on the patient | 1 | No actuation code; receive-only wiring or read-request proxy (Figure E2); anesthesia machine not connected (Figure E1) | Continuity, proxy and bypass tests (build B2); no-write-path test (stage 1a) | Designed, not built. The simulator gives no evidence here: it sets simulated infusions to zero, which the product will never do. |
+| C2. Fails visibly, never silently | 2 | Signal-validity checks (section 5A.4); latched alerts (Figure E4); watchdog, blanking relay and separate panel (Figure E5) | Fault injection (build B3); blanking tests (builds B2 and B5) | Validity and latching logic shown in software (table below). Hardware designed, not built. |
+| C3. Rules do what the specification says | 2 | Short deterministic state machines; independent second channel (Figure E5) | Simulator tests as oracle; model checking (build B0) | Simulator logic shown in software (table below). Product code and model checking not yet done. |
+| C4. Alert load stays low | 3 | Alert budget and hourly cap; gate 3 limits | Stage 2 shadow mode: PPV of at least 50%, no more than 2 alerts per case-hour | Not measurable before stage 2. VitalDB replay (build B0) gives a first estimate. |
+| C5. The monitor stays in charge | 4 | No connection to the monitor's alarm functions; no "all clear" display | No-write-path test (stage 1a); stage 3 scenarios, including a deliberately missed alert | Designed. Usability not testable before stage 3. |
+| C6. Patients are safer than with usual care | none | None until tested | Randomized trial (stage 4) | Not claimed. |
+
+**Evidence already in the simulator.** The simulator's safety functions are the test oracle for the product (section 6), so their passing tests are the only safety evidence that exists today. On 10 December 2026 all 464 engine tests and 81 Python tests passed at source commit df478bc (simulator code unchanged since). They show that the rules behave as written, with fictional patients; they do not show that the rules are clinically right, and they say nothing about hardware or real monitor data.
+
+| Simulator safety function | Code | Passing tests (file: test) | Supports | Does not show |
+| --- | --- | --- | --- | --- |
+| Unusable readings (missing, not a number, implausible, sudden drop) trigger the fail-safe and are logged with the reason | `simulator/engine/interlocks.js` (`InterlockCore`); `smart_noa_controller.py` | `interlock-hardening-2026-11`: "unusable readings (invalid, implausible, sudden drop) zero ALL agents, latch, RED, logged with the reason"; `parity`: "invalid readings fail safe (NaN/None/inf/string/bool)" | C2, C3 (validity checks, section 5A.4) | Real monitor artifacts; the plausibility limits are for simulation only |
+| A latched state never clears on its own | `InterlockCore` | `parity`: "valid reading after fault does not restart"; `interlock-hardening-2026-11`: "resume does not restore a rate"; `sim`: "alarm latching until acknowledged after clearing" | C2 (latching, Figure E4) | Behavior of the product's display |
+| Release needs two logged steps, by a person, for the current event | `InterlockCore` | `interlock-hardening-2026-11`: "release needs an acknowledgment of THIS hold since its latest latch; stale and consumed acknowledgments refused" | C2, C5 (two-step acknowledgment, Figure E4) | Whether clinicians use it well (stage 3) |
+| A suspension can never hide a fail-safe, and it expires | `InterlockCore` | `interlock-hardening-2026-11`: "suspension suppresses only HR/MAP breaches, never an existing hold, sensor fail-safe or rate faults; expires and is logged" | C2 | Product has no suspension yet; to be specified |
+| Dose and rate ceilings cannot be passed, even by hostile input | `interlocks.js`; `simulator/engine/dosing.js` | `parity`: "runtime rate above ceiling is zeroed and latched"; `safety-fuzz-2026-12`: "hostile drug commands never throw, never give a non-finite dose, never pass a dose ceiling"; `repeat-dose-guards-2026-11`: RD2 to RD7 | C3 (dose-entry checks, section 4.1) | That the ceilings are clinically right (tier 1 review) |
+| Repeat doses are refused inside the label interval | `simulator/engine/timing.js` | `sim`: "manual repeat rocuronium is refused before modeled peak without delivering another dose"; `repeat-dose-guards-2026-11`: RD2 | C3 (repeat-interval check) | Only doses entered on the display |
+| Every event is logged with time, status and drugs; unsafe text is refused | `InterlockCore` event log | `interlock-hardening-2026-11`: "event records carry tSec, status and ordered drugs"; `audit-05t`: "control, separator and bidi characters are refused" | C2 (event log, M6) | Log integrity on real hardware |
+| The JavaScript and Python implementations agree | `interlocks.js`, `smart_noa_controller.py`, `config.yaml` | `parity`: "NOA_CONFIG mirrors config.yaml"; "EXAMPLE_RESULTS exact_boundary: strict comparisons" | C3 (independent implementations, as in Figure E5) | Common-mode errors in the shared specification |
+
+No simulator test supports C1, C4 or C5, and none can: they depend on hardware, real alert rates and clinicians.
 
 **What Smart-NOA's checks cover, and what they miss.**
 
