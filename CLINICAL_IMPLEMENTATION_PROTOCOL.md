@@ -2,6 +2,8 @@
 
 Collin B. George · Version 1.0, 9 December 2026 · A proposal: no study described here has been approved or started.
 
+**[Download the paper as a PDF](docs/clinical-evaluation/Smart-NOA-Clinical-Evaluation-Proposal-v1.0.pdf)**
+
 > **Unreviewed draft research proposal. Not clinical guidance.** This paper proposes how the Smart-NOA teaching simulator could be developed, tested and evaluated as a clinical decision-support tool. No part of it has been reviewed by a clinician, approved by an ethics board, registered or started, and no patient has been involved. The heart-rate and blood-pressure thresholds and the dose ceilings it mentions are simulator teaching values, not recommendations. Smart-NOA is an educational simulator with fictional patients: it is not a medical device, not medical advice and not clinically validated. Every clinical step described here would need ethics approval, a regulatory determination and named clinical investigators before it could start.
 
 ## Abstract
@@ -862,9 +864,12 @@ The provisional planning size is **1,536 patients (768 per arm)**: 90% power to 
 - **Effect:** a 30% reduction in the geometric mean. This is an assumption, not an expectation. The prior trials (section 1) give no reliable effect size for alerts without a treatment protocol, and the true effect may be near zero.
 - **Error rates:** two-sided α = 0.05, power 90%.
 
-```latex
-n_{\text{arm}} = \frac{2\,(z_{0.975} + z_{0.90})^2\,\sigma^2}{\left[\ln(1 - 0.30)\right]^2} = \frac{2 \times 3.2415^2 \times 1.901^2}{0.3567^2} \approx 597
-```
+Sample size per arm, before inflation:
+
+> **n per arm = 2 × (z(0.975) + z(0.90))² × σ² ÷ [ln(1 − 0.30)]²**\
+> = 2 × 3.2415² × 1.901² ÷ 0.3567² ≈ **597**
+
+Here z(0.975) + z(0.90) = 1.9600 + 1.2816 = 3.2415 (standard normal values for two-sided α = 0.05 and 90% power), σ = 1.901 is the log-scale standard deviation above, and ln(1 − 0.30) = −0.3567 is the planned 30% reduction on the log scale.
 
 The 597 per arm (596.96 unrounded) is inflated twice. Intermediate values are carried unrounded, and each arm is rounded up once, at the end:
 
