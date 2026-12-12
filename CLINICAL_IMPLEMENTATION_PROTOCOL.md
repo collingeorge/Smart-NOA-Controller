@@ -1,10 +1,10 @@
 # Smart-NOA Clinical Evaluation Proposal: Implementation, Engineering Design and Trial Protocol
 
-Collin B. George · Version 1.1, 12 December 2026 · A proposal: no study described here has been approved or started.
+Collin B. George · Version 1.1.1, 12 December 2026 · A proposal: no study described here has been approved or started.
 
-**[Download the paper as a PDF](docs/clinical-evaluation/Smart-NOA-Clinical-Evaluation-Proposal-v1.1.pdf)**
+**[Download the paper as a PDF](docs/clinical-evaluation/Smart-NOA-Clinical-Evaluation-Proposal-v1.1.1.pdf)**
 
-*Changes from version 1.0 (9 December 2026), in response to an external methodological review: the drug-context event trial is now the primary design and general hypotension the prespecified fallback (sections 8.4 to 8.6); a sensitivity floor, a minimum event count and infusion-data completeness are added to gate 3; the adjudication process, the safety outcomes, the TWA definition and the statistical estimands are specified; a responsibility matrix, a requirements traceability table and a claim-to-reference audit are added; wording that implied compliance with standards verified by title only is corrected.*
+*Changes from version 1.0 (9 December 2026), in response to an external methodological review: the drug-context event trial is now the primary design and general hypotension the prespecified fallback (sections 8.4 to 8.6); a sensitivity floor, a minimum event count and infusion-data completeness are added to gate 3; the adjudication process, the safety outcomes, the TWA definition and the statistical estimands are specified; a responsibility matrix, a requirements traceability table and a claim-to-reference audit are added; wording that implied compliance with standards verified by title only is corrected. Version 1.1.1 (same day) moves the traceability table in section 4.1 to its intended place, replaces secondary-source verification of the FDA guidance and 21 CFR 812 citations with the primary documents (section 13), adds a SPIRIT 2025 item-to-section map (Appendix A) and a version history, and states the superiority framework in section 8.3.*
 
 > **Unreviewed draft research proposal. Not clinical guidance.** This paper proposes how the Smart-NOA teaching simulator could be developed, tested and evaluated as a clinical decision-support tool. No part of it has been reviewed by a clinician, approved by an ethics board, registered or started, and no patient has been involved. The heart-rate and blood-pressure thresholds and the dose ceilings it mentions are simulator teaching values, not recommendations. Smart-NOA is an educational simulator with fictional patients: it is not a medical device, not medical advice and not clinically validated. Every clinical step described here would need ethics approval, a regulatory determination and named clinical investigators before it could start.
 
@@ -234,6 +234,10 @@ No simulator test supports C1, C4 or C5, and none can: they depend on hardware, 
 3. **Exhaustive rule verification.** Because the rules are short deterministic state machines, they can be checked over every input combination by model checking, with full condition coverage in unit tests. This is not possible in the same way for a learned model.
 4. **Explainable alerts.** Each alert names the rule, the values that triggered it and the provenance label of each threshold (FDA label, guideline or author estimate).
 5. **A hard alert budget.** The software caps medium- and high-priority alerts per case-hour at the stage 2 limit and logs any alert it suppresses under the cap.
+6. **Barcode-scanned dose entry (optional).** Scanning the syringe label replaces typing. In a randomized evaluation of a multimodal system with barcode verification, the composite of recording and administration errors was lower with the system (9.1 versus 11.6 per 100 administrations, P = 0.045), and most errors were recording errors. The administration-error comparison alone did not reach significance. Within the intervention arm, administration errors were lower when anesthetists consistently scanned before each administration (6.0 versus 9.7 per 100, P = 0.004); that is a comparison by adherence, not a randomized contrast \[Merry 2011\].
+7. **An open safety case.** The hazard log, rule set, test suite, VitalDB replay results and stage 2 alert performance are published, so the safety argument can be checked by others.
+
+The parts these need are added to the per-operating-room list in section 5.
 
 **Requirements traceability.** Each safety requirement is traced from its hazard to the test that verifies it and the evidence that will be filed. This is the index of the design history file (section 6); the full matrix, one row per numbered requirement, is written in build B0.
 
@@ -251,10 +255,6 @@ No simulator test supports C1, C4 or C5, and none can: they depend on hardware, 
 | SAF-010 | Wrong patient or room | Case-start binding shown on screen; mismatch blocks advice | Stage 1 tests; stage 3 scenario 5 | Advice blocked on any mismatch | Test and usability reports |
 | SAF-011 | Over-reliance on the display | No "all clear"; advisory wording; seeded misses | Stage 3 scenario 7 | Clinicians detect the seeded miss from the monitor | Usability report |
 | SAF-012 | Electrical or network interference | ME-system isolation; vendor polling limits | Electrical safety test; polling measurement (build B2) | Within IEC 60601-1 limits; polling at or below the documented rate | Biomedical engineering sign-off |
-6. **Barcode-scanned dose entry (optional).** Scanning the syringe label replaces typing. In a randomized evaluation of a multimodal system with barcode verification, the composite of recording and administration errors was lower with the system (9.1 versus 11.6 per 100 administrations, P = 0.045), and most errors were recording errors. The administration-error comparison alone did not reach significance. Within the intervention arm, administration errors were lower when anesthetists consistently scanned before each administration (6.0 versus 9.7 per 100, P = 0.004); that is a comparison by adherence, not a randomized contrast \[Merry 2011\].
-7. **An open safety case.** The hazard log, rule set, test suite, VitalDB replay results and stage 2 alert performance are published, so the safety argument can be checked by others.
-
-The parts these need are added to the per-operating-room list in section 5.
 
 ## 5. Parts list (bill of materials)
 
@@ -678,7 +678,7 @@ The clinical system is a medical device under U.S. law. It must be built under a
 **Why it is a device.** FDA's clinical decision support guidance excludes software from the device definition only if it meets all four statutory criteria \[FDA CDS guidance, 29 January 2026\]. Smart-NOA fails at least two of them:
 
 - it processes signals from a signal-acquisition system (the patient monitor), so it fails FDA Criterion 1, the lead-in to section 520(o)(1)(E) of the FD&C Act;
-- it gives time-critical alerts that the clinician cannot independently review in the time available, so the clinician would rely on them. That fails FDA Criterion 4, section 520(o)(1)(E)(iii).
+- it gives time-critical alerts that the clinician cannot independently review in the time available, so the clinician would rely on them. That fails FDA Criterion 4, section 520(o)(1)(E)(iii). The guidance states that FDA "does not consider software functions intended for a critical, time-sensitive task or decision to meet Criterion 4".
 
 An educational disclaimer does not change this.
 
@@ -753,7 +753,7 @@ Two stages run with no patients at all. Stage 1 shows that the system does what 
 **Stage 3: simulation-center usability (IEC 62366-1)**
 
 - **Formative rounds:** 5–8 clinicians per round, to fix the display before validation.
-- **Summative validation:** at least 15 participants per distinct user group, the minimum in FDA's human factors guidance \[FDA human factors guidance 2016\]. The groups are attending anesthesiologists, nurse anesthetists and residents, giving at least 45 participants.
+- **Summative validation:** at least 15 participants per distinct user population, the minimum in FDA's human factors guidance \[FDA human factors guidance 2026\]. The groups are attending anesthesiologists, nurse anesthetists and residents, giving at least 45 participants.
 - **Scenarios** (full-scale simulator with the real workstation):
   1. Hypotension during a dexmedetomidine infusion.
   2. Bradycardia after a dexmedetomidine loading dose.
@@ -822,7 +822,7 @@ Every sensitivity, positive predictive value and outcome event in stages 1b, 2 a
 
 **Design.**
 
-- Multicenter, parallel-group, 1:1. The number of sites is set from the eligible-case rate measured in stage 2.
+- Multicenter, parallel-group, 1:1, superiority. The number of sites is set from the eligible-case rate measured in stage 2.
 - Randomization is stratified by site, ASA class (I–II versus III–IV) and whether dexmedetomidine is running. Dexmedetomidine carries the bradycardia signal in POFA \[Beloeil 2021\].
 - Allocation is concealed through the electronic case report form's randomization module.
 - Clinicians cannot be blinded. Outcomes are computed by software from monitor and infusion data under a fixed algorithm and checked by blinded adjudication (section 8.2). The analysts are blinded to allocation.
@@ -1185,6 +1185,16 @@ The program takes about 52 months from set-up to the end of trial enrollment, if
 
 **People the program needs (not hardware).** A principal investigator at each site, a clinical research coordinator, a software engineer working under IEC 62304, biomedical engineering support, a human-factors specialist for stage 3, an independent statistician, and two or three anesthesiologist adjudicators.
 
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 1.0 | 9 December 2026 | First public draft. General hypotension (TWA65) as the primary outcome; 1,536-patient planning size. |
+| 1.1 | 12 December 2026 | Response to an external methodological review. Drug-context events become the primary design with general hypotension as a prespecified fallback (sections 8.4 to 8.6); adjudication, safety outcomes, the TWA definition, the switching rule, the analysis plan, the responsibility matrix and the gate criteria are rewritten; a requirements traceability table and a claim-to-reference audit are added. |
+| 1.1.1 | 12 December 2026 | Editorial and verification release. Traceability table moved to its intended place in section 4.1; FDA guidance and 21 CFR 812 citations verified against the primary documents and the audit table updated; superiority framework stated in section 8.3; SPIRIT 2025 map added as Appendix A; this history added. No change to the design, the outcomes, the sample sizes or the judgments. |
+
+Once a protocol is registered, amendments are numbered, dated, and communicated to the IRB, the registry, the sites and the DSMB under the sponsor's amendment procedure (SPIRIT 2025 item 31).
+
 ## Disclosure of AI assistance
 
 AI tools were used to assist with source retrieval and verification and with data synthesis. Figures 1 and 2 were produced with an AI image tool from the author's description of the architecture and checked against the text. The study design, analysis, judgments and text are the author's, and the author is responsible for the content and any errors.
@@ -1196,6 +1206,7 @@ Verification key:
 - **(P)** checked against the PubMed record (abstract and bibliographic data) on 9 December 2026; each can be rechecked at pubmed.ncbi.nlm.nih.gov followed by the PMID;
 - **(R)** checked during the simulator's 7 November 2026 source audit (`SAFETY_DESIGN.md`, section 5). For journal articles this means the abstract or full text; for paywalled standards it confirms **title and edition only**, and their content has not been reviewed;
 - **(S)** title, edition or date confirmed through the publisher's or regulator's page as returned by a search, full text not opened;
+- **(F)** checked against the full primary document on 12 December 2026: the guidance PDF, the regulation text on eCFR, or the full article;
 - **(U)** unverified; confirm before submission.
 
 **Clinical evidence**
@@ -1218,7 +1229,7 @@ Verification key:
 
 **Reporting guidelines**
 
-16. Chan AW, Boutron I, et al. SPIRIT 2025 statement: updated guideline for protocols of randomised trials. *BMJ*. 2025;389:e081477. [doi:10.1136/bmj-2024-081477](https://doi.org/10.1136/bmj-2024-081477). PMID 40294953. (P)
+16. Chan AW, Boutron I, et al. SPIRIT 2025 statement: updated guideline for protocols of randomised trials. *BMJ*. 2025;389:e081477. [doi:10.1136/bmj-2024-081477](https://doi.org/10.1136/bmj-2024-081477). PMID 40294953. PMCID PMC12035670. (P; F for the checklist items in Appendix A, taken from the full text)
 17. Hopewell S, Chan AW, et al. CONSORT 2025 statement: updated guideline for reporting randomised trials. *BMJ*. 2025;389:e081123. [doi:10.1136/bmj-2024-081123](https://doi.org/10.1136/bmj-2024-081123). PMID 40228833. (P)
 18. Vasey B, Nagendran M, Campbell B, et al. Reporting guideline for the early-stage clinical evaluation of decision support systems driven by artificial intelligence: DECIDE-AI. *BMJ*. 2022;377:e070904. [doi:10.1136/bmj-2022-070904](https://doi.org/10.1136/bmj-2022-070904). PMID 35584845. (P)
 19. von Elm E, Altman DG, Egger M, et al. The Strengthening the Reporting of Observational Studies in Epidemiology (STROBE) statement: guidelines for reporting observational studies. *Lancet*. 2007;370(9596):1453–1457. [doi:10.1016/S0140-6736(07)61602-X](<https://doi.org/10.1016/S0140-6736(07)61602-X>). PMID 18064739. (P)
@@ -1228,10 +1239,10 @@ Verification key:
 
 21. American Society of Anesthesiologists. Standards for Basic Anesthetic Monitoring (last amended 15 October 2025). [asahq.org](https://www.asahq.org/standards-and-practice-parameters/standards-for-basic-anesthetic-monitoring). (R)
 22. The Joint Commission. Sentinel Event Alert 50: Medical device alarm safety in hospitals. 8 April 2013. (R)
-23. U.S. FDA. Clinical Decision Support Software: guidance for industry and FDA staff. Issued 29 January 2026, superseding the version issued 6 January 2026. [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software). (S)
-24. U.S. FDA. Cybersecurity in Medical Devices: Quality Management System Considerations and Content of Premarket Submissions. February 2026 (supersedes June 2025). [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/cybersecurity-medical-devices-quality-management-system-considerations-and-content-premarket). Verified through secondary sources; confirm on fda.gov before submission. (S)
-25. U.S. FDA. Applying Human Factors and Usability Engineering to Medical Devices. 3 February 2016. [fda.gov](https://www.fda.gov/media/80481/download). The 15-participant minimum per distinct user group is from this guidance, as quoted in FDA's own presentation and transcript; the guidance text itself was not opened. (S)
-26. 21 CFR 812.2(b) and 812.3(m), investigational device exemptions. [law.cornell.edu](https://www.law.cornell.edu/cfr/text/21/812.3). eCFR was unreachable from this session. (S)
+23. U.S. FDA. Clinical Decision Support Software: guidance for industry and FDA staff. Issued 29 January 2026; its cover page states that it supersedes the version issued 6 January 2026. Docket FDA-2017-D-6569. [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software); [guidance PDF](https://www.fda.gov/media/109618/download). The Criterion 1 (signal acquisition system) and Criterion 4 (time-critical decision) wording used in section 6 is taken from the PDF. (F)
+24. U.S. FDA. Cybersecurity in Medical Devices: Quality Management System Considerations and Content of Premarket Submissions. February 2026. [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/cybersecurity-medical-devices-quality-management-system-considerations-and-content-premarket). The FDA page states that it supersedes the final guidance of the same title issued 27 June 2025. (F: regulator's page; the guidance PDF itself not opened)
+25. U.S. FDA. Applying Human Factors and Usability Engineering to Medical Devices: guidance for industry and FDA staff. Issued 3 August 2026; originally issued 3 February 2016. Docket FDA-2011-D-0469. [fda.gov](https://www.fda.gov/media/80481/download). The guidance states that validation testing should include at least 15 participants from each distinct user population, and describes 15 as a practical minimum. (F)
+26. 21 CFR part 812, Investigational Device Exemptions: §812.2(b), abbreviated requirements, and §812.3(m), significant risk device. eCFR, title 21 current as of 9 December 2026. [ecfr.gov](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-H/part-812). Annual edition: [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title21-vol8/html/CFR-2025-title21-vol8-sec812-3.htm). (F)
 27. U.S. FDA. Medical Devices; Quality System Regulation Amendments. Final rule. *Federal Register*. 2 February 2024;89:7496–7525. Document 2024-01709. Effective 2 February 2026; incorporates ISO 13485:2016 by reference. [federalregister.gov](https://www.federalregister.gov/documents/2024/02/02/2024-01709/medical-devices-quality-system-regulation-amendments). (S)
 28. ISO 14971:2019, Medical devices — Application of risk management to medical devices. (R: title and edition only)
 29. IEC 62304:2006+AMD1:2015, Medical device software — Software life cycle processes. (R: title and edition only)
@@ -1239,7 +1250,7 @@ Verification key:
 31. IEC 62366-1:2015+AMD1:2020, Application of usability engineering to medical devices. [IEC webstore](https://webstore.iec.ch/publication/67220). (S: title and edition only)
 32. IEC 60601-1-10:2007+AMD1:2013+AMD2:2020, Requirements for the development of physiologic closed-loop controllers; a second edition is in preparation. (S: title and edition only)
 33. IEC 60601-1, Medical electrical equipment — General requirements for basic safety and essential performance (clause 16, ME systems). Edition to be fixed with the test house. (U)
-34. U.S. FDA. Infusion Pump Improvement Initiative and white paper. April 2010. [fda.gov](https://www.fda.gov/medical-devices/infusion-pumps/white-paper-infusion-pump-improvement-initiative). The 56,000 reports and 87 recalls (2005–2009) were confirmed through search results; the page was not opened. (S)
+34. U.S. FDA. White Paper: Infusion Pump Improvement Initiative. April 2010. [fda.gov](https://www.fda.gov/medical-devices/infusion-pumps/white-paper-infusion-pump-improvement-initiative). The page states that from 2005 through 2009 FDA received approximately 56,000 adverse-event reports associated with infusion pumps and that 87 infusion pump recalls were conducted in that period. (F: regulator's page)
 
 **Claim-to-reference audit.** The claims in this paper that rest on a single source, with the level at which that source was checked and what remains to be done before submission.
 
@@ -1249,15 +1260,77 @@ Verification key:
 | One error per 133 anesthetics; 20% incorrect dose, 20% substitution | Webster 2001 | PubMed abstract | Confirm the category percentages in the full text |
 | MAP below 65 mmHg associated with myocardial and kidney injury | Salmasi 2017 | PubMed abstract | Full text, including the relative definitions used for the baseline-relative secondary outcomes |
 | HYPE: TWA 0.44 to 0.10 mmHg; TWA defined over total operation time | Wijnberge 2020 | PubMed abstract (definition is in the abstract) | None |
-| Maheshwari: median TWA 0.14, IQR 0.03–0.39, used for σ = 1.90 | Maheshwari 2020 | PubMed abstract | Full text: confirm the TWA denominator matches section 8.5 |
+| Maheshwari: median TWA 0.14, IQR 0.03–0.39, used for σ = 1.90 | Maheshwari 2020 | PubMed abstract (the publisher's site was not reachable from the drafting environment) | Full text: confirm the TWA denominator matches section 8.5 |
 | POFA stopped early after five severe bradycardias | Beloeil 2021 | PubMed abstract | None |
-| 56,000 pump reports and 87 recalls, 2005–2009 | FDA 2010 | Search results only | Open the FDA page |
+| 56,000 pump reports and 87 recalls, 2005–2009 | FDA 2010 | FDA page, opened | None |
 | CONSORT 2025 integrated the Harms extension items | Hopewell 2025 | PubMed abstract | None |
-| 15 participants per user group | FDA human factors guidance 2016 | FDA presentation quoting the guidance | Open the guidance |
+| 15 participants per user population | FDA human factors guidance 2026 | Guidance text (3 August 2026 issue) | None |
 | Risk management, software life cycle, alarms, usability, closed-loop standards | ISO 14971; IEC 62304; IEC 60601-1-8; IEC 62366-1; IEC 60601-1-10 | Title and edition only | Obtain and review each standard; until then the paper claims only that the build will be developed under them |
-| Significant-risk definition and abbreviated requirements | 21 CFR 812.3(m), 812.2(b) | Secondary site; eCFR unreachable | Confirm on eCFR |
+| Significant-risk definition and abbreviated requirements | 21 CFR 812.3(m), 812.2(b) | eCFR current text and the govinfo annual edition | None |
+| Smart-NOA fails CDS Criterion 1 (signal acquisition) and Criterion 4 (time-critical decision) | FDA CDS guidance 2026 | Guidance PDF (29 January 2026 issue) | None; the determination itself remains FDA's |
+| Cybersecurity guidance of February 2026 supersedes the June 2025 guidance | FDA cybersecurity guidance 2026 | FDA page | Open the guidance PDF when the cybersecurity file is written |
 | QMSR effective 2 February 2026 | Federal Register 2024-01709 | Regulator's page | None |
 
 **Project records**
 
 35. Smart-NOA simulator, source commit df478bc (7 December 2026): `simulator/MODEL_CARD.md`, `SAFETY_DESIGN.md`, `simulator/review/CLINICAL-REVIEW-PACKET.md`. [collinbgeorge.com/simulator](https://collinbgeorge.com/simulator/).
+
+## Appendix A. SPIRIT 2025 item-to-section map
+
+SPIRIT 2025 \[Chan 2025\] lists 34 items that a trial protocol should report. This paper is a proposal, not the registered protocol, so the map below shows where each item is addressed now and which items are deferred to the registered protocol. *Covered* means the item is addressed in substance; *partly* means it is addressed in principle but details remain to be fixed; *deferred* means the item depends on decisions that have not been taken (sponsor, funding, sites, registration). The item wording is abbreviated from the published checklist (PMC12035670).
+
+| Item | Topic | Where in this paper | Status |
+| --- | --- | --- | --- |
+| 1a | Title: design, population, interventions | Title page; section 8.3 | Partly: the registered title will state the design and population |
+| 1b | Structured summary | Abstract | Partly: WHO Trial Registration Data Set items at registration |
+| 2 | Protocol version | Header; version history | Covered |
+| 3a | Contributors' names, affiliations, roles | Section 10 responsibility matrix (roles) | Partly: names once the team is appointed |
+| 3b | Sponsor name and contact | Section 10 | Deferred: no sponsor yet |
+| 3c | Role of sponsor and funders | Section 10 | Partly |
+| 3d | Committees and oversight groups | Sections 8.2, 8.3, 10 | Covered |
+| 4 | Trial registration | Section 10 | Deferred: ClinicalTrials.gov before first enrollment |
+| 5 | Access to protocol and statistical analysis plan | Section 9.3, governance | Covered in principle: published with a code hash before randomization |
+| 6 | Data sharing | Section 10, data | Partly: location of data dictionary and code to be fixed |
+| 7a | Funding | Not stated | Deferred |
+| 7b | Conflicts of interest | Section 10, sponsor and conflicts | Partly: the author's are declared; investigators' at appointment |
+| 8 | Dissemination | Section 4.1 item 7 (open safety case); section 10 | Partly: participant and public communication to be specified |
+| 9a | Background and rationale | Sections 1, 2 | Covered |
+| 9b | Choice of comparator | Section 8.3, arms | Covered |
+| 10 | Objectives | Sections 8, 8.4, 8.7 | Covered |
+| 11 | Patient and public involvement | Section 10, oversight (patient representative) | Partly |
+| 12 | Trial design | Section 8.3 | Covered: multicenter, parallel-group, 1:1, superiority |
+| 13 | Setting | Sections 8.3, 12 | Partly: sites and countries not fixed |
+| 14a | Eligibility criteria | Section 8.3, participants | Covered |
+| 14b | Site and clinician eligibility | Sections 5, 7 (device models), 10 (clinician consent) | Partly |
+| 15a | Intervention and comparator in replicable detail | Sections 4, 5A, 8.3; TIDieR | Covered |
+| 15b | Discontinuing or modifying the intervention | Section 5A.5 (advice blanking) | Partly: per-participant withdrawal rules to be written |
+| 15c | Adherence | Sections 8.1 (display uptime), 9.3 (per-protocol definition) | Covered |
+| 15d | Concomitant care | Section 8.3, both arms | Covered |
+| 16 | Outcomes | Sections 8.4, 8.5 | Covered |
+| 17 | Harms | Section 8.7 | Covered |
+| 18 | Participant timeline | Sections 10 (consent), 8.4, 8.5 (intraoperative and 7-day, 30-day exploratory) | Partly: no schematic yet |
+| 19 | Sample size | Sections 8.4, 9 | Covered |
+| 20 | Recruitment | Section 12 | Covered |
+| 21a | Sequence generation | Section 8.3 | Partly: who generates the sequence to be named |
+| 21b | Type of randomization and stratification | Section 8.3 | Covered; blocking details withheld from enrolling staff |
+| 22 | Allocation concealment | Section 8.3 | Covered |
+| 23 | Implementation | Section 8.3 | Partly |
+| 24a | Who is blinded | Sections 8.2, 8.3 | Covered |
+| 24b | How blinding is achieved | Section 8.2 | Covered for adjudicators and analysts; clinicians cannot be blinded |
+| 24c | Unblinding | Not stated | Deferred |
+| 25a | Data collection | Sections 4, 5, 8.1, 8.2 | Covered |
+| 25b | Retention and follow-up | Section 9.3 (loss) | Partly: outcomes are intraoperative; follow-up limited to exploratory outcomes |
+| 26 | Data management | Section 10, data | Covered |
+| 27a | Statistical methods | Section 9.3 | Covered |
+| 27b | Analysis populations | Section 9.3 | Covered |
+| 27c | Missing data | Sections 8.4 (UNKNOWN status), 9.3 | Covered |
+| 27d | Additional analyses | Section 9.3 | Covered |
+| 28a | Data monitoring committee | Sections 8.3, 10 | Covered; charter at gate 4 |
+| 28b | Interim analyses and stopping | Sections 8.3, 9.1 | Covered |
+| 29 | Trial monitoring | Section 6 (post-deployment monitoring plan); 21 CFR 812.46 | Partly |
+| 30 | Ethics approval | Section 10 | Covered |
+| 31 | Protocol amendments | Version history | Partly |
+| 32a | Consent | Section 10 | Partly: who obtains consent to be named |
+| 32b | Ancillary studies consent | Not applicable | Not applicable |
+| 33 | Confidentiality | Section 10, data | Covered |
+| 34 | Ancillary and post-trial care, compensation | Not stated | Deferred |
