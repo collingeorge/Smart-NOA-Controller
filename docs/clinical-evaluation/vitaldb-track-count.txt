@@ -1,0 +1,13 @@
+VitalDB track count, run 2026-12-17
+track list: https://api.vitaldb.net/trks (486,449 rows)
+case list: https://api.vitaldb.net/cases (6,388 rows)
+cases in case list: 6,388
+cases with at least one track: 6,388
+distinct track names: 196
+Orchestra/ track names: 51
+cases with any Orchestra/ track: 4,919 (77.0% of cases)
+Orchestra/DEX2_RATE cases: 6 [188, 1578, 2070, 3337, 6108, 6323]
+Orchestra/DEX4_RATE cases: 4 [397, 775, 4398, 5687]
+either dexmedetomidine rate track: 10 [188, 397, 775, 1578, 2070, 3337, 4398, 5687, 6108, 6323]
+of which with Solar8000/ART_MBP: 5 [397, 775, 4398, 5687, 6323]
+track names containing KET, LIDO or XYLO: 0 []
