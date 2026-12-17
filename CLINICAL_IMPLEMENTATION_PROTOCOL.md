@@ -1,10 +1,10 @@
 # Smart-NOA Clinical Evaluation Proposal: Implementation, Engineering Design and Trial Protocol
 
-Collin B. George · Version 1.1.1, 12 December 2026 · A proposal: no study described here has been approved or started.
+Collin B. George · Version 1.2, 17 December 2026 · A proposal: no study described here has been approved or started.
 
-**[Download the paper as a PDF](docs/clinical-evaluation/Smart-NOA-Clinical-Evaluation-Proposal-v1.1.1.pdf)**
+**[Download the paper as a PDF](docs/clinical-evaluation/Smart-NOA-Clinical-Evaluation-Proposal-v1.2.pdf)**
 
-*Changes from version 1.0 (9 December 2026), in response to an external methodological review: the drug-context event trial is now the primary design and general hypotension the prespecified fallback (sections 8.4 to 8.6); a sensitivity floor, a minimum event count and infusion-data completeness are added to gate 3; the adjudication process, the safety outcomes, the TWA definition and the statistical estimands are specified; a responsibility matrix, a requirements traceability table and a claim-to-reference audit are added; wording that implied compliance with standards verified by title only is corrected. Version 1.1.1 (same day) moves the traceability table in section 4.1 to its intended place, replaces secondary-source verification of the FDA guidance and 21 CFR 812 citations with the primary documents (section 13), adds a SPIRIT 2025 item-to-section map (Appendix A) and a version history, and states the superiority framework in section 8.3.*
+*Changes from version 1.0 (9 December 2026), in response to an external methodological review: the drug-context event trial is now the primary design and general hypotension the prespecified fallback (sections 8.4 to 8.6); a sensitivity floor, a minimum event count and infusion-data completeness are added to gate 3; the adjudication process, the safety outcomes, the TWA definition and the statistical estimands are specified; a responsibility matrix, a requirements traceability table and a claim-to-reference audit are added; wording that implied compliance with standards verified by title only is corrected. Version 1.1.1 (same day) moves the traceability table in section 4.1 to its intended place, replaces secondary-source verification of the FDA guidance and 21 CFR 812 citations with the primary documents (section 13), adds a SPIRIT 2025 item-to-section map (Appendix A) and a version history, and states the superiority framework in section 8.3. Version 1.2 (17 December 2026) responds to a second, hostile external review: the primary outcome window is fixed from the first qualifying infusion to the end of surgery so that the intervention cannot shorten its own denominator (section 8.4); outcomes are derived offline by statistician-owned code independent of the rule engine (sections 8.3, 9.3); the gate 4 revision of the event definition is restricted to a prespecified candidate set (section 8.4); the blinded internal pilot is firewalled and upward-only (section 9.1); the fallback design has one primary estimand (section 9.3); the TWA65 denominator follows the Maheshwari trial's published protocol (section 8.5); adverse events of special interest, 21 CFR 812.150 reporting and an example harm boundary are added (sections 8.7, 10); the IEC 62304 classification is made per software item (section 6); a gap-bridging rule for the duration timer is specified and tested (sections 5A.4, 7, 8.4); and the first probability judgment is lowered (section 11).*
 
 > **Unreviewed draft research proposal. Not clinical guidance.** This paper proposes how the Smart-NOA teaching simulator could be developed, tested and evaluated as a clinical decision-support tool. No part of it has been reviewed by a clinician, approved by an ethics board, registered or started, and no patient has been involved. The heart-rate and blood-pressure thresholds and the dose ceilings it mentions are simulator teaching values, not recommendations. Smart-NOA is an educational simulator with fictional patients: it is not a medical device, not medical advice and not clinically validated. Every clinical step described here would need ethics approval, a regulatory determination and named clinical investigators before it could start.
 
@@ -254,6 +254,7 @@ The parts these need are added to the per-operating-room list in section 5.
 | SAF-009 | Unknown infusion read as absent | UNKNOWN infusion state (Figure E4); drug-context rules show "drug context unavailable" | Unit tests; model checking (build B0) | No drug-context alert or event is computed from UNKNOWN status | B0 report |
 | SAF-010 | Wrong patient or room | Case-start binding shown on screen; mismatch blocks advice | Stage 1 tests; stage 3 scenario 5 | Advice blocked on any mismatch | Test and usability reports |
 | SAF-011 | Over-reliance on the display | No "all clear"; advisory wording; seeded misses | Stage 3 scenario 7 | Clinicians detect the seeded miss from the monitor | Usability report |
+| SAF-013 | Real event hidden by intermittent data gaps | Gap-bridging rule for the duration timer (Figure E4): gaps shorter than G pause the timer, gaps of G or longer reset it | Unit tests; model checking (build B0); fault injection with flickering validity and infusion status around G (build B3); stage 1a intermittent-input test | Timer survives every gap shorter than G and resets at every gap of G or longer; no alert from a condition that was false on either side of a bridged gap | Test reports; model-checking report |
 | SAF-012 | Electrical or network interference | ME-system isolation; vendor polling limits | Electrical safety test; polling measurement (build B2) | Within IEC 60601-1 limits; polling at or below the documented rate | Biomedical engineering sign-off |
 
 ## 5. Parts list (bill of materials)
@@ -507,8 +508,8 @@ Figure E4. State machine: "MAP below threshold while dexmedetomidine, ketamine o
    Inputs each second: invasive MAP status (VALID or UNAVAILABLE) and infusion status
    (RUNNING, NOT RUNNING or UNKNOWN), both from M2
 
-   from NORMAL or PENDING, when MAP is UNAVAILABLE
-   or infusion status is UNKNOWN (PENDING timer resets)
+   from NORMAL or PENDING, when MAP is UNAVAILABLE or infusion
+   status is UNKNOWN for G or longer (gap bridging, below)
           |
           v
   +--------------------+
@@ -552,6 +553,12 @@ Figure E4. State machine: "MAP below threshold while dexmedetomidine, ketamine o
   ACTIVE, SEEN and ACKNOWLEDGED never move to UNAVAILABLE. If an input becomes unusable
   while an alert is in one of them, the alert keeps its state and is marked "data
   unavailable since hh:mm:ss" until the input is usable again.
+  Gap bridging: a gap in MAP validity or infusion status shorter than G (10 s, design value)
+  does not reset the PENDING timer. The timer pauses during the gap and resumes if the
+  condition is still true when the input returns; the gap itself is not counted toward D.
+  A gap of G or longer resets the timer and moves the rule to UNAVAILABLE. Without this rule
+  an input that flickers every few seconds could keep a real D-minute event from ever being
+  shown (hazard SAF-013). The same G is written into the offline outcome derivation (section 8.4).
   Every transition is written to the event log with time, values and, for touches, the user.
 ```
 
@@ -686,7 +693,7 @@ An educational disclaimer does not change this.
 
 - A significant-risk device under 21 CFR 812.3(m) includes one that presents a potential for serious risk to the health, safety or welfare of a subject. A significant-risk study needs an FDA-approved investigational device exemption (IDE).
 - A non-significant-risk study runs under the abbreviated requirements of 21 CFR 812.2(b), with IRB approval.
-- The IRB makes the first risk determination, and FDA can be asked for a binding one.
+- The mechanics, under 21 CFR 812.2(b)(1)(ii): the sponsor presents the reviewing IRB with a brief explanation of why the device is not a significant-risk device; the IRB makes the risk determination; FDA can be asked for a determination, which is final. The sponsor proposes, the IRB decides, and FDA can overrule either way.
 - **Proposed position, to be tested with FDA:**
   - Stage 2 (shadow mode, nothing shown to clinicians, no effect on care): the sponsor will propose a non-significant-risk rationale.
   - Stage 4 (alerts shown, no actuation, monitor alarms unchanged): the sponsor will propose a non-significant-risk rationale. The IRB makes the first determination, and FDA can be asked for a binding one. This paper does not assume the outcome.
@@ -698,12 +705,26 @@ An educational disclaimer does not change this.
 | Standard | Covers | Application here |
 | --- | --- | --- |
 | ISO 14971:2019 | Risk management | Hazard analysis (section 4), kept live through all stages |
-| IEC 62304:2006+A1:2015 | Software life cycle | Proposed software safety class B (an alert failure could contribute to non-serious injury). Class C if the risk analysis shows a missed alert could contribute to serious injury. |
+| IEC 62304:2006+A1:2015 | Software life cycle | Software safety class assigned per software item from the hazard analysis (table below), not one class for the whole system. Proposed: class C for every item whose failure could contribute to a missed, wrong or stale alert on which a clinician acts; class A for the event log. |
 | IEC 60601-1 (clause 16, ME systems) | Electrical safety of the assembled system | Edge computer, isolation and display in the patient environment |
 | IEC 60601-1-8:2006+A1:2012+A2:2020 | Alarm systems | Alert priorities, latching and acknowledgement (design to be checked against the standard's text) |
 | IEC 62366-1:2015+A1:2020 | Usability engineering | Formative tests, then the summative test in stage 3 |
 | IEC 60601-1-10:2007+A1:2013+A2:2020 | Physiologic closed-loop controllers | Not applicable to this program (no actuation). It becomes the governing standard if control is ever proposed. |
 | FDA premarket cybersecurity guidance (February 2026) and FD&C Act section 524B | Cybersecurity of "cyber devices" | Threat model, software bill of materials, update and vulnerability plan |
+
+**Proposed software safety classification by item.** IEC 62304 assigns a safety class to each software system and software item from the worst harm its failure could contribute to, before risk control by means outside the software: class A where no injury is possible, class B where non-serious injury is possible, class C where death or serious injury is possible. Version 1.1 proposed a single class B for the whole system, which is not how the standard is applied. The table maps the modules of Figure E3 to the hazards of section 4.1 and proposes a class for each; the risk management file makes the binding assignment, and the class definitions above are as commonly summarized, since the standard's text has not been opened (section 13).
+
+| Software item (Figure E3) | Hazards (section 4.1) | Failure mode | Worst credible harm before external risk control | Proposed class |
+| --- | --- | --- | --- | --- |
+| M2 Validate and M3 Rules | SAF-003, SAF-004, SAF-006, SAF-007, SAF-013 | Missed, wrong or hidden event; artifact passed as real | A clinician acts on a wrong alert, or relies on a quiet display and misses an event; serious injury is credible | C |
+| M3 infusion-state logic | SAF-009 | UNKNOWN read as absent or as running | Wrong drug-context advice, with the same consequence | C |
+| Independent safety channel and watchdog (Figure E5) | SAF-002, SAF-005 | Fails to blank stale or disagreeing advice | Stale advice acted on; serious injury is credible | C |
+| M4 Alert manager and M5 Display | SAF-008, SAF-011 | Wrong priority, alert not shown, over-reliance | Delayed response to a real event | C, unless the risk analysis shows the monitor's own alarms bound the harm, in which case B |
+| M1 Acquire and the interface adapters | SAF-001, SAF-012 | A write path opened; electrical or network interference | Actuation of a device; serious injury | C, with the receive-only hardware path (Figure E2) as the primary risk control |
+| Case binding (M1, M5) | SAF-010 | Wrong patient or room | Advice for the wrong patient; serious injury | C |
+| M6 Event log | — | Lost or corrupted log | No direct patient harm; loss of evidence | A |
+
+The proposal is deliberately conservative. The standard allows a lower class where the risk analysis shows that the harm is controlled by means outside the software item, such as the monitor's own alarms or the receive-only wiring; that argument is made item by item in the risk management file, and this paper does not assume it. Class C brings the standard's full life-cycle requirements, including detailed design and unit verification for every item in that class, and the build sequence in section 5A.6 is costed on that basis.
 
 **Software provenance.** The simulator's JavaScript and Python code was tested but not developed under IEC 62304. There are two options:
 
@@ -740,6 +761,7 @@ Two stages run with no patients at all. Stage 1 shows that the system does what 
 | End-to-end latency | Patient simulator steps a value; time to display measured | 95th percentile at or below 5 s |
 | Fault injection | Disconnects, transducer flush and zeroing, frozen values, out-of-range values, clock skew, engine stall | Every fault ends in "advice unavailable" or a correct alert; no stale advice; watchdog fires within its timeout |
 | No write path | Attempted commands to pumps and machine from every software layer | None reaches a device |
+| Intermittent inputs | Validity and infusion status flickered with gaps just below and just above G, during true and false conditions | Gap-bridging rule behaves as specified: no sustained event missed, no alert from a bridged false condition, timer resets at G |
 | Endurance | 72-hour continuous run | No crash, memory growth or data loss |
 | Electrical safety | ME-system leakage and earth tests | Within IEC 60601-1 limits; signed off by biomedical engineering |
 | Cybersecurity | Independent penetration test of the isolated segment | No high-severity finding open |
@@ -783,7 +805,7 @@ The trial has a provisional planning size of **1,456 patients (728 per arm)**, a
 ### 8.1 Stage 2: shadow-mode observational study
 
 - **Design:** prospective, single-center, observational. The system runs in the room with no display. Clinicians see nothing, and care is unchanged. No treatment effect can be estimated from stage 2, and none is computed.
-- **Participants:** at least 150 consecutive eligible adults (same eligibility as stage 4). Enrollment continues until at least **60 adjudicated drug-context events** have been recorded, up to a maximum of 400 cases.
+- **Participants:** at least 150 consecutive eligible adults (same eligibility as stage 4). Enrollment continues until at least **60 adjudicated drug-context events** have been recorded, up to a maximum of 400 cases. An event is counted per patient (a patient with at least one adjudicated event counts once), which is the unit of the primary outcome; the number of episodes per patient is reported separately.
   - 150 cases estimate the proportion of cases with at least one adjudicated event to within ±8 percentage points (95% CI half-width at a proportion of 0.5).
   - Sensitivity depends on the number of events, not cases. At a true sensitivity of 85%, the 95% Wilson interval is about 70% to 95% with 30 events and about 74% to 92% with 60.
   - If 400 cases give fewer than 60 events, the event rate is itself too low for the primary design (section 8.6).
@@ -825,7 +847,7 @@ Every sensitivity, positive predictive value and outcome event in stages 1b, 2 a
 - Multicenter, parallel-group, 1:1, superiority. The number of sites is set from the eligible-case rate measured in stage 2.
 - Randomization is stratified by site, ASA class (I–II versus III–IV) and whether dexmedetomidine is running. Dexmedetomidine carries the bradycardia signal in POFA \[Beloeil 2021\].
 - Allocation is concealed through the electronic case report form's randomization module.
-- Clinicians cannot be blinded. Outcomes are computed by software from monitor and infusion data under a fixed algorithm and checked by blinded adjudication (section 8.2). The analysts are blinded to allocation.
+- Clinicians cannot be blinded. Outcomes are derived offline, after each case, from the archived monitor and infusion record by code that the independent statistician's team writes from the written event definition, frozen and hashed before the first patient is randomized and written without reuse of the rule engine's code. The rule engine's own event log is not the outcome source: its agreement with the offline derivation is reported as a device-performance result. Candidate events are checked by blinded adjudication (section 8.2). The analysts are blinded to allocation.
 
 **Unit of randomization: a gate 4 decision.** The same clinicians work in both arms and may learn from the alerts, which biases the result toward no effect. Drug-specific advice is easier to learn than a general hypotension alert, so this matters more in the primary design. The steering committee chooses between three options and records its reason in the registered protocol:
 
@@ -867,35 +889,40 @@ Clinicians who work across rooms can carry learning even under room-level random
 
 ### 8.4 Primary design: drug-context events
 
-**Question.** In adults receiving a dexmedetomidine, ketamine or lidocaine infusion during surgery, does the drug-context advisory display reduce sustained hemodynamic events during the infusion, compared with usual care?
+**Question.** In adults receiving a dexmedetomidine, ketamine or lidocaine infusion during surgery, does the drug-context advisory display reduce sustained hemodynamic events from the start of the infusion to the end of surgery, compared with usual care?
 
-**Primary event definition.** At least one period lasting D minutes or more while dexmedetomidine, ketamine or lidocaine is running, with either:
+**Primary event definition.** At least one period lasting D minutes or more inside the outcome window, with either:
 
 - heart rate below H, or
 - invasive MAP below M,
 
 after the prespecified artifact filter. The outcome is yes or no per patient.
 
+**Outcome window.** The window opens when the first qualifying infusion (dexmedetomidine, ketamine or lidocaine) is started, from pump read-out or entry, and closes at the end of surgery. Once open it is fixed: it does not shorten if an infusion is later reduced, paused or stopped. This is a treatment-policy strategy for infusion changes. Version 1.1 counted events only while the infusion was RUNNING, and the hostile review pointed out the flaw: the display can lead a clinician to stop the infusion, so the intervention could remove at-risk time from its own denominator and look better by stopping treatment. With a fixed window, a patient whose infusion is stopped after an alert and who then has sustained hypotension is still an event. Patients in whom no qualifying infusion is started are not in the primary analysis population (section 9.3); the rule is the same in both arms and does not depend on the display. Infusion stops, pauses and reductions after an alert are secondary and safety outcomes (section 8.7).
+
 - **The starting values are not clinical thresholds.** H = 48 bpm and M = 60 mmHg are the simulator's teaching values, and D = 5 minutes is a design choice, not a published standard.
-- **The clinical investigators set H, M and D before stage 2 starts.** They do so through tier 1 of the clinical review and the steering committee (section 10), so that stage 2 measures the event rate for the definition the trial will use. They may revise the definition once, at gate 4, on clinical grounds only, and the revision and its reason are documented.
+- **The clinical investigators set H, M and D before stage 2 starts.** They do so through tier 1 of the clinical review and the steering committee (section 10), so that stage 2 measures the event rate for the definition the trial will use. At the same time they name a short candidate set of alternative values (for example H of 45 or 50 bpm, M of 55 or 65 mmHg, D of 3 or 10 minutes), fixed before stage 2 starts. At gate 4 they may replace the primary definition once with one from that set, on blinded stage 2 nuisance data only (event rate, adjudication agreement, artifact burden), never on any comparison. Stage 2 has no intervention arm, so no effect estimate exists to steer the choice; the restriction is there so that the choice cannot later be mistaken for one. If the definition changes, the stage 2 cases are re-adjudicated under the new definition before the sample size is set, and the change and its reason are filed with the registration.
 - **The developer does not set these values.**
 
 **Event rules.**
 
-- **At-risk time** is time when an infusion's status is RUNNING, from pump read-out or entry.
-- **UNKNOWN status** is never counted as "not running". Unknown time is excluded from the at-risk time and counted against infusion-data completeness, with a minimum set at gate 3.
-- **Overlapping infusions:** an event during overlap is attributed to every running agent. Analyses by agent use any exposure to that agent.
+- **At-risk time** is the outcome window above, whatever the infusion's status at the time of the event. Version 1.1 defined it as RUNNING time; that definition was dropped because the display can change infusion status. Time with an infusion RUNNING, and events during RUNNING time, are reported as secondary outcomes.
+- **UNKNOWN status** is never counted as "not running". For the primary outcome, unknown time stays inside the window. It is counted against infusion-data completeness, with a minimum set at gate 3, and it is excluded from the secondary RUNNING-time analyses.
+- **Overlapping infusions:** an event is attributed to every agent that had been started before it. Analyses by agent use any exposure to that agent.
+- **Gaps:** a gap in valid MAP or heart rate shorter than G (10 s, design value, section 5A.4) does not break a period; the gap is not counted toward D. A gap of G or longer ends the period. The same rule is written into the offline outcome-derivation code (section 8.3), and the rule engine's handling of it is tested in stage 1a.
 
 **Outcomes.**
 
 | Type | Outcome | Measure |
 | --- | --- | --- |
 | **Primary** | Sustained drug-context event | As defined above; yes or no per patient |
-| Key secondary | Components | Sustained bradycardia and sustained hypotension during an infusion, each analyzed separately |
+| Key secondary | Components | Sustained bradycardia and sustained hypotension inside the outcome window, each analyzed separately |
+| Secondary | Events during RUNNING time | The version 1.1 definition: events while an infusion's status is RUNNING, with RUNNING time as the denominator; reported beside the primary so that the two can be compared |
+| Secondary | Infusion changes | An infusion stopped, paused or reduced within 15 minutes of an alert (intervention arm) or of an event onset (both arms); also a safety outcome (section 8.7) |
 | Secondary | Time to response | Minutes from event onset to the first documented response (infusion change, drug given or charted assessment), both arms |
 | Secondary | Time to acknowledgement | Minutes from alert to acknowledgement (intervention arm only; a process measure) |
 | Secondary | Brief severe events | Deeper thresholds held for a shorter time; values set by the clinical review |
-| Secondary | Recurrent events | Events per infusion-hour |
+| Secondary | Recurrent events | Episodes per window-hour (the primary counts a patient once; this counts episodes) |
 | Secondary | Baseline-relative events | Fall from the pre-induction baseline, following the relative definitions in Salmasi 2017; thresholds set by the clinical review |
 | Secondary | Appropriate intervention | Share of events with an adjudicated appropriate response |
 | Secondary | General hypotension | TWA of MAP below 65 mmHg (definition in section 8.5) |
@@ -911,7 +938,8 @@ The table shows total patients for:
 - 90% power and two-sided α = 0.05;
 - a one-third relative reduction. No prior trial has tested a drug-context advisory, so this is an assumption;
 - 10% loss;
-- the two-proportion formula with pooled variance under the null hypothesis and no continuity correction.
+- the two-proportion formula with pooled variance under the null hypothesis and no continuity correction;
+- each arm rounded up to a whole patient after the loss inflation, then doubled. Rounding the total once instead gives one patient fewer in four of the five rows.
 
 The unpooled form gives totals up to 8 patients lower (3,200; 2,032; 1,448; 1,098; 698).
 
@@ -940,12 +968,11 @@ This design is used only if a rule in section 8.6 is triggered. Participants, ar
 > **TWA65 = (1 ÷ T) × Σ max(0, 65 − MAP(t)) × Δt**
 
 - The sum runs over valid invasive MAP samples t, each of duration Δt.
-- T is the total duration of the operation in minutes. That follows the HYPE definition: depth below 65 mmHg multiplied by time below it, divided by the total duration of the operation \[Wijnberge 2020\].
-- The operation runs from induction to the end of surgery.
-- Samples removed by the artifact filter, and missing samples, add nothing to the sum but stay in T.
-- A sensitivity analysis instead uses only valid-data time as T, and another imputes the missing segments.
-- Cases whose valid-data share falls below a threshold fixed in the analysis plan are excluded from the per-protocol analysis.
-- **Before registration, check the definition against the Maheshwari 2020 full text.** Its sample size borrows that trial's variance (section 9.2), and only the abstract has been checked. A different denominator would make the borrowed variance inconsistent.
+- T is the duration of observation in minutes: the time, from induction to the end of surgery, over which invasive MAP was recorded. This follows the published protocol of the Maheshwari trial, which states that its area under the curve equals TWA-MAP multiplied by the duration of observation \[Maheshwari 2019\]; the protocol does not define the duration of observation further, and this paper takes it as the monitored time. Version 1.1 used the HYPE denominator, depth below 65 mmHg multiplied by time below it, divided by the total duration of the operation \[Wijnberge 2020\]. It is changed so that the outcome definition and the variance borrowed for the planning size (section 9.2) come from the same trial.
+- Samples removed by the prespecified artifact filter add nothing to the sum but stay in T. Time in which no MAP was recorded at all is not in T; each case's unrecorded time is reported.
+- Cases whose observed share of the operation falls below a threshold fixed in the analysis plan are excluded from the per-protocol analysis.
+- Sensitivity analyses use total operation time, induction to end of surgery, as T (the HYPE denominator), and multiple imputation for the unrecorded segments.
+- **Residual check before registration.** The protocol fixes the denominator, and the main report's abstract gives the control-arm distribution used for σ \[Maheshwari 2020\]. Whether the published analysis applied the protocol definition unchanged can be confirmed only in the full report, which was not reachable from the drafting environment (section 13).
 
 | Type | Outcome | Measure |
 | --- | --- | --- |
@@ -975,12 +1002,19 @@ Selection of the primary outcome is based only on these feasibility, data-qualit
 
 An alert that leads to an unnecessary intervention is counted as a safety event even when the patient comes to no harm.
 
+**Adverse events of special interest.** Severe bradycardia and asystole are adverse events of special interest in both arms, because POFA was stopped early after five severe bradycardias in its dexmedetomidine-based arm \[Beloeil 2021\]. Proposed definitions, for the clinical investigators to set: heart rate below 40 bpm for more than one minute, or any bradycardia treated with atropine, glycopyrrolate, epinephrine or pacing; and asystole of any duration. Sites report them to the sponsor's safety lead within 24 hours, and the DSMB sees them by arm and by infusion agent at every meeting and on request.
+
+**Reporting under 21 CFR 812.** An unanticipated adverse device effect is any serious adverse effect on health or safety, or any life-threatening problem or death, caused by or associated with the device and not previously identified in nature, severity or degree of incidence in the investigational plan, or any other unanticipated serious problem that relates to the rights, safety or welfare of subjects (21 CFR 812.3(s)). The investigator reports one to the sponsor and the reviewing IRB as soon as possible and within 10 working days of first learning of it (812.150(a)(1)). The sponsor evaluates it immediately (812.46(b)(1)) and reports the evaluation to FDA, all reviewing IRBs and participating investigators within 10 working days of first notice (812.150(b)(1)). If the sponsor finds that the effect presents an unreasonable risk, it terminates the affected investigation within 5 working days of that finding and within 15 working days of first notice (812.46(b)(2)). These duties apply under the abbreviated requirements as well: 812.2(b)(1)(iv) to (vi) carry 812.46 and the relevant parts of 812.150 into non-significant-risk studies. Whether an alert-driven clinical action that harms a patient is "associated with" the device is decided case by case by the site investigator and the DSMB, and the trial's safety manual says in advance that it is presumed to be until shown otherwise.
+
+**Harm boundary (example).** The DSMB charter fixes the rule before the first patient; the form below is an example, not the rule. Enrollment pauses for DSMB review if, at any interim look, the posterior probability that the rate of adverse events of special interest is higher in the intervention arm exceeds 0.90 under a neutral prior, or if any death or asystole is adjudicated as probably related to an action taken because of an alert. The charter also names the rate of adjudicated unnecessary interventions above which the display is suspended at a site pending review.
+
 | Domain | Measure |
 | --- | --- |
 | Serious adverse events | All serious adverse events, with the DSMB's causality assessment |
+| Adverse events of special interest | Severe bradycardia and asystole as defined above, by arm and by infusion agent, reported within 24 hours |
 | Hypertension after a vasopressor | MAP above 110 mmHg within 10 minutes of a vasopressor, with magnitude and duration |
 | Tachycardia after an anticholinergic | HR above 120 bpm within 10 minutes of an anticholinergic, with magnitude and duration |
-| Infusion-related harm | Additional opioid or anesthetic within 15 minutes of an infusion being reduced or stopped; unnecessary reduction or interruption (adjudicated) |
+| Infusion-related harm | An infusion stopped, paused or reduced within 15 minutes of an alert (secondary outcome, section 8.4); additional opioid or anesthetic within 15 minutes of an infusion being reduced or stopped; unnecessary reduction or interruption (adjudicated) |
 | Medication-related harm | A drug given after an alert later adjudicated false |
 | Alert-related harm | Delayed or inappropriate response after an alert (adjudicated) |
 | Device-related harm | Incorrect, missed or stale alerts; display blanking episodes; device deficiencies |
@@ -995,7 +1029,7 @@ The provisional planning size is **1,456 patients (728 per arm)** for the primar
 - **Inputs from stage 2:** the control-arm event rate for the definition the investigators fixed before stage 2, infusion-data completeness, the eligible-case rate per site and, if clusters are considered, the ICC and the cluster sizes.
 - **Effect:** a one-third relative reduction. No prior trial has tested a drug-context advisory, so there is no effect-size evidence either way. The steering committee may set a smaller effect at gate 4 if stage 2 shows that responses to such events are already prompt.
 - **Formula:** the two-proportion comparison in section 8.4, with 90% power, two-sided α = 0.05 and 10% loss. If clusters are chosen, the size is found by simulation (section 8.3).
-- **Blinded internal pilot.** After about 25% of the planned patients, the pooled event rate across both arms is re-estimated without any comparison between arms, and the size is adjusted by a rule fixed in the analysis plan. A pooled re-estimate of a binary event rate carries no information about the treatment effect, so it does not inflate the type I error in any material way; the analysis plan states the method used and cites it.
+- **Blinded internal pilot.** After about 25% of the planned patients, the pooled event rate across both arms is re-estimated and the size is adjusted by a rule fixed in the analysis plan. Two safeguards answer the hostile review's point that a pooled rate read beside a known control rate implies the intervention rate. First, the re-estimation can only increase the sample size, never reduce it. Second, it is done by a statistician firewalled from the stage 2 control rate and from the trial team: the stage 2 rate is used once, to set the initial size, and is not given to the person who performs the re-estimation, who sees only the pooled count. The analysis plan states the method and cites it, and the re-estimation is reported with the trial.
 - **Minimum events in stage 2.** The sample size is not set until stage 2 has recorded at least 60 adjudicated events (section 8.1). Fewer than that, and the rate's confidence interval is too wide to size the trial.
 
 ### 9.2 Fallback design: planning estimate
@@ -1049,26 +1083,23 @@ Even at 1,536 patients, a true reduction of 15% would usually be missed under Ma
 
 **Primary design (section 8.4).**
 
-- **Estimand:** the difference in the proportion of patients with a sustained drug-context event, intervention minus control, in all randomized patients who had surgery with an arterial line and a planned infusion, whatever happened to the display during the case.
+- **Estimand:** the difference in the proportion of patients with a sustained drug-context event, intervention minus control, in all randomized patients who had surgery with an arterial line and in whom a qualifying infusion was started, whatever happened to the display or to the infusion during the case (a treatment-policy strategy for both).
 - **Primary analysis:** risk difference and relative risk with 95% CIs from a model adjusted for the stratification factors (site, ASA class, dexmedetomidine), with a cluster-adjusted version if clusters are randomized. The Cochran–Mantel–Haenszel test stratified by site is the hypothesis test.
 - **Components and subgroups:** bradycardia and hypotension events separately; each infusion agent separately. These are prespecified and reported with CIs; the trial is powered only for the composite.
 
 **Fallback design (section 8.5).**
 
 - **Why not a single median shift.** TWA65 has a spike of patients at exactly zero and a long right tail. A shift estimate such as the Hodges–Lehmann median difference assumes that one arm's distribution is the other's moved sideways, which a spike at zero breaks. It is not the primary effect measure.
-- **Two-part estimand:**
-  - Part 1: the difference in the proportion of patients with any MAP below 65 mmHg (TWA65 greater than zero).
-  - Part 2: the ratio of geometric mean TWA65 among patients with any hypotension, from a log-scale model adjusted for site and ASA class.
-  - The two parts separate preventing hypotension from reducing it once it occurs, and both are reported.
-- **Hypothesis test and overall effect:** the van Elteren test stratified by site on the whole distribution, zeros included. The effect it reports is the probabilistic index: the probability that a randomly chosen intervention patient has less hypotension than a randomly chosen control patient, with its 95% CI. That is the quantity the rank test actually tests, so the test and the reported effect agree. A value of 0.5 means no effect.
-- **Sensitivity analyses:** quantile regression adjusted for site and ASA class; alternative artifact filters; TWA below 60 mmHg; T as valid-data time instead of total operation time; multiple imputation for missing arterial-pressure segments.
+- **Primary estimand:** the probabilistic index, the probability that a randomly chosen intervention patient has a lower TWA65 than a randomly chosen control patient, with ties (both zero) counted as one half, stratified by site. It is estimated by a stratified Mann–Whitney estimator with a 95% CI, and the hypothesis test is the van Elteren test stratified by site on the whole distribution, zeros included. The test and the reported effect then measure the same quantity. A value of 0.5 means no effect. Version 1.1 presented a two-part estimand and the probabilistic index side by side, leaving the primary effect measure ambiguous; there is now one.
+- **Secondary decomposition, descriptive:** the difference in the proportion of patients with any MAP below 65 mmHg (TWA65 greater than zero), and the ratio of geometric mean TWA65 among patients with any hypotension from a log-scale model adjusted for site and ASA class. These separate preventing hypotension from reducing it once it occurs. They are reported with CIs and are not confirmatory; the second conditions on a post-randomization quantity and is read as such.
+- **Sensitivity analyses:** quantile regression adjusted for site and ASA class; alternative artifact filters; TWA below 60 mmHg; T as total operation time instead of the duration of observation; multiple imputation for unrecorded arterial-pressure segments.
 
 **Both designs.**
 
 - **Population:** intention to treat as above. Per-protocol (display working for at least 90% of the case) as a sensitivity analysis.
 - **Secondary outcomes:** effect sizes with 95% CIs, without multiplicity-adjusted P values. They are estimates, not confirmatory tests.
 - **Exploratory organ-injury outcomes:** descriptive only. The trial is far too small to detect plausible differences in kidney or myocardial injury, and the report must say so.
-- **Governance:** an independent statistician writes the statistical analysis plan. The plan, the event-definition code and the artifact-filter code are fixed and published (with a code hash) before the first patient is randomized. The developer has no role in the analysis.
+- **Governance:** an independent statistician writes the statistical analysis plan. The plan and the outcome-derivation code (event definition, outcome window, gap rule and artifact filter), written by the statistician's team from the written definitions and not from the rule engine's code, are fixed and published (with a code hash) before the first patient is randomized. Agreement between the offline derivation and the rule engine's own event log is reported as a device-performance result, never used as the outcome. The developer has no role in the analysis.
 
 ## 10. Ethics, consent, data governance and oversight
 
@@ -1087,7 +1118,7 @@ Both patient studies need IRB approval, prospective registration and written con
 - **Oversight:**
   - A trial steering committee with an independent chair and at least one patient representative.
   - An independent DSMB (section 8.3).
-  - Device deficiencies and serious adverse events are reported to the IRB, and to FDA as the IDE rules require.
+  - Unanticipated adverse device effects are reported by the investigator to the sponsor and the IRB within 10 working days, and by the sponsor to FDA, all reviewing IRBs and investigators within 10 working days of first notice (21 CFR 812.150(a)(1) and (b)(1); section 8.7). Device deficiencies and serious adverse events follow the same route.
 - **Sponsor and conflicts:**
   - The trial needs an institutional sponsor and a qualified principal investigator (an attending anesthesiologist) at each site.
   - The author holds the Smart NOA trademark, and the software is under a noncommercial license. Both are declared, and a research license for the study is granted in writing before stage 1.
@@ -1105,7 +1136,7 @@ Both patient studies need IRB approval, prospective registration and written con
 | Adverse-event assessment and reporting | Site principal investigator | Developer |
 | Independent safety monitoring and stopping | DSMB | Sponsor, investigators, developer |
 | Event adjudication (section 8.2) | Independent anesthesiologists | Developer; site investigators for their own cases |
-| Statistical analysis plan and analysis | Independent statistician | Developer |
+| Statistical analysis plan, outcome-derivation code and analysis | Independent statistician | Developer; the rule engine's code and log are not used as the outcome source |
 | Regulatory compliance, IRB and FDA correspondence | Institutional sponsor | — |
 | Software requirements, verification and the engineering builds (sections 5A to 7) | Developer and software engineer, under the sponsor's quality system | — |
 
@@ -1115,13 +1146,14 @@ The plan's biggest weakness has moved. Version 1.0 tested the least novel part o
 
 | Weakness | Why it matters | Mitigation, or what would change the plan |
 | --- | --- | --- |
-| **Unvalidated primary event definition** | The thresholds and the 5-minute duration are simulator values and a design choice. If the investigators set them badly, the trial measures the wrong thing. | The investigators set them before stage 2 (section 8.4); stage 2 measures the resulting rate; components and brief-but-severe events are secondary outcomes; one clinically justified revision allowed at gate 4. |
+| **Unvalidated primary event definition** | The thresholds and the 5-minute duration are simulator values and a design choice. If the investigators set them badly, the trial measures the wrong thing. | The investigators set them before stage 2 (section 8.4); stage 2 measures the resulting rate; components and brief-but-severe events are secondary outcomes; one revision allowed at gate 4, restricted to a candidate set named before stage 2 and chosen on blinded nuisance data only (section 8.4). |
 | **Unknown control event rate** | The sample size depends almost entirely on it. At 10% the trial needs about 3,200 patients. | Stage 2 enrolls until 60 events; the fallback rule (section 8.6, condition 3) triggers if the size cannot be funded. |
 | **Outcome-selection bias** | Having two designs invites choosing the one that looks better. | Stage 2 has no intervention, so no effect can be estimated; the switch rule is prespecified, feasibility-based and filed with the registration (section 8.6). |
 | **Surrogate endpoint** | Both designs measure physiology, not patient outcomes. The link between hypotension and organ injury is observational \[Wesselink 2018\]. | Report it as a process and physiology result. An outcome trial would need thousands of patients and is out of scope. |
-| **Fallback sample size rests on borrowed variance** | The 1,536 uses σ from the Maheshwari control arm, a different population and protocol, and its TWA denominator has been checked only in the abstract. The HYPE control arm (60 patients, one center) gives a size five times smaller. | Verify the Maheshwari definition against the full text; final size by two-part simulation on stage 2 data; blinded internal pilot (section 9.2). |
+| **Fallback sample size rests on borrowed variance** | The 1,536 uses σ from the Maheshwari control arm, a different population and protocol. Its TWA denominator is now taken from that trial's published protocol, but whether the published analysis applied it unchanged is confirmed only by the full report, which was not reachable. The HYPE control arm (60 patients, one center) gives a size five times smaller. | Confirm in the Maheshwari full report; final size by simulation under a zero-inflated log-normal model fitted to stage 2 data; blinded internal pilot (section 9.2). |
 | **Contamination** | The same clinicians work in both arms and may learn from the alerts. Drug-specific advice is easier to learn than a general hypotension alert, so this matters more in the primary design. | A steering committee decision at gate 4 between individual, room and clinician randomization, with cluster simulation if clusters are chosen (section 8.3). |
-| **Alerts may cause harm** | Responses to false alerts can bring vasopressor-induced hypertension, tachycardia after anticholinergics, or an infusion stopped that should have run. | Safety outcomes in section 8.7, including unnecessary intervention after a false alert; DSMB review; sensitivity and PPV gates before stage 4. |
+| **Alerts may cause harm** | Responses to false alerts can bring vasopressor-induced hypertension, tachycardia after anticholinergics, or an infusion stopped that should have run. | Safety outcomes in section 8.7, including unnecessary intervention after a false alert; adverse events of special interest reported within 24 hours; an example harm boundary for the DSMB charter; 21 CFR 812.150 reporting; sensitivity and PPV gates before stage 4. |
+| **The intervention could have shortened its own denominator** | Version 1.1 counted events only while the infusion was running, and the display can lead a clinician to stop the infusion. An alert that stops treatment would have removed at-risk time from the intervention arm. | Fixed outcome window from first infusion start to end of surgery, treatment-policy strategy, infusion changes as secondary outcomes (section 8.4). The weakness is recorded here because it survived one external review. |
 | **Sensitivity is hard to measure** | A sensitivity floor needs events. Stage 2 may record few. | Minimum of 60 adjudicated events before gate 3; the floor is judged on the lower confidence bound (section 12). |
 | **Interfaces are vendor-dependent** | Data-export protocols differ, some need licenses, and Vital Recorder is a research tool rather than a cleared component. | Treat the collector as software of unknown provenance or use vendor-supported integration. Confirm every device model in stage 1. |
 | **Incomplete drug data** | Without pump read-out, drug-context rules depend on manual entry, and missed entries silently weaken them. | UNKNOWN status is never read as "not running" (sections 5A.4 and 8.4); completeness is a gate 3 criterion and a fallback trigger, not a descriptive measure. |
@@ -1134,7 +1166,7 @@ The plan's biggest weakness has moved. Version 1.0 tested the least novel part o
 
 **Overall judgment.**
 
-- **The program reaches a registered stage 4 trial within three years:** about even (40–60%). Confidence low. The main uncertainties are funding, an institutional sponsor and the regulatory determination.
+- **The program reaches a registered stage 4 trial within three years:** unlikely (25–40%). Confidence low. Lowered from about even (40–60%) in version 1.1, on the hostile review's point that no sponsor, funder or clinical investigator is yet identified, and that stages 1 to 3, a regulatory determination and the gate decisions all sit before registration; three years leaves little slack for any of them to slip. What would raise it: a named institutional sponsor and principal investigator, or a funded stage 1.
 - **If run as designed, the primary trial meets its primary outcome:** unlikely to about even (30–50%). Confidence low. This is higher than the version 1.0 judgment for the general-hypotension design (20–35%), for one reason: the drug-context events are ones the monitor's own alarms do not frame, so the display adds information rather than a second copy of an existing alarm.
   - Against: no prior trial of any drug-context advisory; the event rate is unknown; a response guideline in both arms may already close most of the gap; contamination.
   - For: POFA shows the events occur and matter \[Beloeil 2021\]; the alert names the running infusion, which a monitor alarm does not.
@@ -1192,6 +1224,7 @@ The program takes about 52 months from set-up to the end of trial enrollment, if
 | 1.0 | 9 December 2026 | First public draft. General hypotension (TWA65) as the primary outcome; 1,536-patient planning size. |
 | 1.1 | 12 December 2026 | Response to an external methodological review. Drug-context events become the primary design with general hypotension as a prespecified fallback (sections 8.4 to 8.6); adjudication, safety outcomes, the TWA definition, the switching rule, the analysis plan, the responsibility matrix and the gate criteria are rewritten; a requirements traceability table and a claim-to-reference audit are added. |
 | 1.1.1 | 12 December 2026 | Editorial and verification release. Traceability table moved to its intended place in section 4.1; FDA guidance and 21 CFR 812 citations verified against the primary documents and the audit table updated; superiority framework stated in section 8.3; SPIRIT 2025 map added as Appendix A; this history added. No change to the design, the outcomes, the sample sizes or the judgments. |
+| 1.2 | 17 December 2026 | Response to a second, hostile external review. Primary outcome window fixed from first infusion start to end of surgery (treatment-policy strategy); offline, statistician-owned outcome derivation; gate 4 revision restricted to a prespecified candidate set; firewalled, upward-only blinded re-estimation; one primary estimand for the fallback design; TWA65 denominator taken from the Maheshwari protocol, with that protocol added as a reference; adverse events of special interest, 21 CFR 812.150 reporting and an example harm boundary; per-item IEC 62304 classification; gap-bridging rule and test; event counting unit and rounding convention stated; first probability judgment lowered. Sample sizes unchanged. |
 
 Once a protocol is registered, amendments are numbered, dated, and communicated to the IRB, the registry, the sites and the DSMB under the sponsor's amendment procedure (SPIRIT 2025 item 31).
 
@@ -1217,40 +1250,41 @@ Verification key:
 4. Lee HC, Jung CW. Vital Recorder — a free research tool for automatic recording of high-resolution time-synchronised physiological data from multiple anaesthesia devices. *Sci Rep*. 2018;8(1):1527. [doi:10.1038/s41598-018-20062-4](https://doi.org/10.1038/s41598-018-20062-4). PMID 29367620. (P)
 5. Lee HC, Park Y, Yoon SB, Yang SM, Park D, Jung CW. VitalDB, a high-fidelity multi-parameter vital signs database in surgical patients. *Sci Data*. 2022;9(1):279. [doi:10.1038/s41597-022-01411-5](https://doi.org/10.1038/s41597-022-01411-5). PMID 35676300. (P)
 6. Liu N, Chazot T, Hamada S, et al. Closed-loop coadministration of propofol and remifentanil guided by bispectral index: a randomized multicenter study. *Anesth Analg*. 2011;112(3):546–557. [doi:10.1213/ANE.0b013e318205680b](https://doi.org/10.1213/ANE.0b013e318205680b). PMID 21233500. (P)
-7. Maheshwari K, Shimada T, Yang D, et al. Hypotension Prediction Index for prevention of hypotension during moderate- to high-risk noncardiac surgery. *Anesthesiology*. 2020;133(6):1214–1222. [doi:10.1097/ALN.0000000000003557](https://doi.org/10.1097/ALN.0000000000003557). PMID 32960954. (P)
-8. Merry AF, Webster CS, Hannam J, et al. Multimodal system designed to reduce errors in recording and administration of drugs in anaesthesia: prospective randomised clinical evaluation. *BMJ*. 2011;343:d5543. [doi:10.1136/bmj.d5543](https://doi.org/10.1136/bmj.d5543). PMID 21940742. (P)
-9. Nanji KC, Patel A, Shaikh S, Seger DL, Bates DW. Evaluation of perioperative medication errors and adverse drug events. *Anesthesiology*. 2016;124(1):25–34. [doi:10.1097/ALN.0000000000000904](https://doi.org/10.1097/ALN.0000000000000904). PMID 26501385. (P)
-10. Pasin L, Nardelli P, Pintaudi M, et al. Closed-loop delivery systems versus manually controlled administration of total IV anesthesia: a meta-analysis of randomized clinical trials. *Anesth Analg*. 2017;124(2):456–464. [doi:10.1213/ANE.0000000000001394](https://doi.org/10.1213/ANE.0000000000001394). PMID 28099320. (R)
-11. Ripollés-Melchor J, Tomé-Roca JL, Zorrilla-Vaca A, et al. Hemodynamic management guided by the Hypotension Prediction Index in abdominal surgery: a multicenter randomized clinical trial. *Anesthesiology*. 2025;142(4):639–654. [doi:10.1097/ALN.0000000000005355](https://doi.org/10.1097/ALN.0000000000005355). PMID 39746186. (P)
-12. Salmasi V, Maheshwari K, Yang D, et al. Relationship between intraoperative hypotension, defined by either reduction from baseline or absolute thresholds, and acute kidney and myocardial injury after noncardiac surgery. *Anesthesiology*. 2017;126(1):47–65. [doi:10.1097/ALN.0000000000001432](https://doi.org/10.1097/ALN.0000000000001432). PMID 27792044. (P; abstract only, cohort details not checked against the full text)
-13. Webster CS, Merry AF, Larsson L, McGrath KA, Weller J. The frequency and nature of drug administration error during anaesthesia. *Anaesth Intensive Care*. 2001;29(5):494–500. [doi:10.1177/0310057X0102900508](https://doi.org/10.1177/0310057X0102900508). PMID 11669430. (P)
-14. Wesselink EM, Kappen TH, Torn HM, Slooter AJC, van Klei WA. Intraoperative hypotension and the risk of postoperative adverse outcomes: a systematic review. *Br J Anaesth*. 2018;121(4):706–721. [doi:10.1016/j.bja.2018.04.036](https://doi.org/10.1016/j.bja.2018.04.036). PMID 30236233. (P)
-15. Wijnberge M, Geerts BF, Hol L, et al. Effect of a machine learning-derived early warning system for intraoperative hypotension vs standard care on depth and duration of intraoperative hypotension during elective noncardiac surgery: the HYPE randomized clinical trial. *JAMA*. 2020;323(11):1052–1060. [doi:10.1001/jama.2020.0592](https://doi.org/10.1001/jama.2020.0592). PMID 32065827. (P)
+7. Maheshwari K, Shimada T, Fang J, et al. Hypotension Prediction Index software for management of hypotension during moderate- to high-risk noncardiac surgery: protocol for a randomized trial. *Trials*. 2019;20(1):255. [doi:10.1186/s13063-019-3329-0](https://doi.org/10.1186/s13063-019-3329-0). PMID 31053082. PMC6499972. The full text was read through the PubMed Central E-utilities; it states that AUC-MAP equals TWA-MAP multiplied by the duration of observation and that the primary outcome is tested by Wilcoxon–Mann–Whitney. (F)
+8. Maheshwari K, Shimada T, Yang D, et al. Hypotension Prediction Index for prevention of hypotension during moderate- to high-risk noncardiac surgery. *Anesthesiology*. 2020;133(6):1214–1222. [doi:10.1097/ALN.0000000000003557](https://doi.org/10.1097/ALN.0000000000003557). PMID 32960954. (P)
+9. Merry AF, Webster CS, Hannam J, et al. Multimodal system designed to reduce errors in recording and administration of drugs in anaesthesia: prospective randomised clinical evaluation. *BMJ*. 2011;343:d5543. [doi:10.1136/bmj.d5543](https://doi.org/10.1136/bmj.d5543). PMID 21940742. (P)
+10. Nanji KC, Patel A, Shaikh S, Seger DL, Bates DW. Evaluation of perioperative medication errors and adverse drug events. *Anesthesiology*. 2016;124(1):25–34. [doi:10.1097/ALN.0000000000000904](https://doi.org/10.1097/ALN.0000000000000904). PMID 26501385. (P)
+11. Pasin L, Nardelli P, Pintaudi M, et al. Closed-loop delivery systems versus manually controlled administration of total IV anesthesia: a meta-analysis of randomized clinical trials. *Anesth Analg*. 2017;124(2):456–464. [doi:10.1213/ANE.0000000000001394](https://doi.org/10.1213/ANE.0000000000001394). PMID 28099320. (R)
+12. Ripollés-Melchor J, Tomé-Roca JL, Zorrilla-Vaca A, et al. Hemodynamic management guided by the Hypotension Prediction Index in abdominal surgery: a multicenter randomized clinical trial. *Anesthesiology*. 2025;142(4):639–654. [doi:10.1097/ALN.0000000000005355](https://doi.org/10.1097/ALN.0000000000005355). PMID 39746186. (P)
+13. Salmasi V, Maheshwari K, Yang D, et al. Relationship between intraoperative hypotension, defined by either reduction from baseline or absolute thresholds, and acute kidney and myocardial injury after noncardiac surgery. *Anesthesiology*. 2017;126(1):47–65. [doi:10.1097/ALN.0000000000001432](https://doi.org/10.1097/ALN.0000000000001432). PMID 27792044. (P; abstract only, cohort details not checked against the full text)
+14. Webster CS, Merry AF, Larsson L, McGrath KA, Weller J. The frequency and nature of drug administration error during anaesthesia. *Anaesth Intensive Care*. 2001;29(5):494–500. [doi:10.1177/0310057X0102900508](https://doi.org/10.1177/0310057X0102900508). PMID 11669430. (P)
+15. Wesselink EM, Kappen TH, Torn HM, Slooter AJC, van Klei WA. Intraoperative hypotension and the risk of postoperative adverse outcomes: a systematic review. *Br J Anaesth*. 2018;121(4):706–721. [doi:10.1016/j.bja.2018.04.036](https://doi.org/10.1016/j.bja.2018.04.036). PMID 30236233. (P)
+16. Wijnberge M, Geerts BF, Hol L, et al. Effect of a machine learning-derived early warning system for intraoperative hypotension vs standard care on depth and duration of intraoperative hypotension during elective noncardiac surgery: the HYPE randomized clinical trial. *JAMA*. 2020;323(11):1052–1060. [doi:10.1001/jama.2020.0592](https://doi.org/10.1001/jama.2020.0592). PMID 32065827. (P)
 
 **Reporting guidelines**
 
-16. Chan AW, Boutron I, et al. SPIRIT 2025 statement: updated guideline for protocols of randomised trials. *BMJ*. 2025;389:e081477. [doi:10.1136/bmj-2024-081477](https://doi.org/10.1136/bmj-2024-081477). PMID 40294953. PMCID PMC12035670. (P; F for the checklist items in Appendix A, taken from the full text)
-17. Hopewell S, Chan AW, et al. CONSORT 2025 statement: updated guideline for reporting randomised trials. *BMJ*. 2025;389:e081123. [doi:10.1136/bmj-2024-081123](https://doi.org/10.1136/bmj-2024-081123). PMID 40228833. (P)
-18. Vasey B, Nagendran M, Campbell B, et al. Reporting guideline for the early-stage clinical evaluation of decision support systems driven by artificial intelligence: DECIDE-AI. *BMJ*. 2022;377:e070904. [doi:10.1136/bmj-2022-070904](https://doi.org/10.1136/bmj-2022-070904). PMID 35584845. (P)
-19. von Elm E, Altman DG, Egger M, et al. The Strengthening the Reporting of Observational Studies in Epidemiology (STROBE) statement: guidelines for reporting observational studies. *Lancet*. 2007;370(9596):1453–1457. [doi:10.1016/S0140-6736(07)61602-X](<https://doi.org/10.1016/S0140-6736(07)61602-X>). PMID 18064739. (P)
-20. Hoffmann TC, Glasziou PP, Boutron I, et al. Better reporting of interventions: template for intervention description and replication (TIDieR) checklist and guide. *BMJ*. 2014;348:g1687. [doi:10.1136/bmj.g1687](https://doi.org/10.1136/bmj.g1687). PMID 24609605. (P)
+17. Chan AW, Boutron I, et al. SPIRIT 2025 statement: updated guideline for protocols of randomised trials. *BMJ*. 2025;389:e081477. [doi:10.1136/bmj-2024-081477](https://doi.org/10.1136/bmj-2024-081477). PMID 40294953. PMCID PMC12035670. (P; F for the checklist items in Appendix A, taken from the full text)
+18. Hopewell S, Chan AW, et al. CONSORT 2025 statement: updated guideline for reporting randomised trials. *BMJ*. 2025;389:e081123. [doi:10.1136/bmj-2024-081123](https://doi.org/10.1136/bmj-2024-081123). PMID 40228833. (P)
+19. Vasey B, Nagendran M, Campbell B, et al. Reporting guideline for the early-stage clinical evaluation of decision support systems driven by artificial intelligence: DECIDE-AI. *BMJ*. 2022;377:e070904. [doi:10.1136/bmj-2022-070904](https://doi.org/10.1136/bmj-2022-070904). PMID 35584845. (P)
+20. von Elm E, Altman DG, Egger M, et al. The Strengthening the Reporting of Observational Studies in Epidemiology (STROBE) statement: guidelines for reporting observational studies. *Lancet*. 2007;370(9596):1453–1457. [doi:10.1016/S0140-6736(07)61602-X](<https://doi.org/10.1016/S0140-6736(07)61602-X>). PMID 18064739. (P)
+21. Hoffmann TC, Glasziou PP, Boutron I, et al. Better reporting of interventions: template for intervention description and replication (TIDieR) checklist and guide. *BMJ*. 2014;348:g1687. [doi:10.1136/bmj.g1687](https://doi.org/10.1136/bmj.g1687). PMID 24609605. (P)
 
 **Standards, regulations and guidance**
 
-21. American Society of Anesthesiologists. Standards for Basic Anesthetic Monitoring (last amended 15 October 2025). [asahq.org](https://www.asahq.org/standards-and-practice-parameters/standards-for-basic-anesthetic-monitoring). (R)
-22. The Joint Commission. Sentinel Event Alert 50: Medical device alarm safety in hospitals. 8 April 2013. (R)
-23. U.S. FDA. Clinical Decision Support Software: guidance for industry and FDA staff. Issued 29 January 2026; its cover page states that it supersedes the version issued 6 January 2026. Docket FDA-2017-D-6569. [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software); [guidance PDF](https://www.fda.gov/media/109618/download). The Criterion 1 (signal acquisition system) and Criterion 4 (time-critical decision) wording used in section 6 is taken from the PDF. (F)
-24. U.S. FDA. Cybersecurity in Medical Devices: Quality Management System Considerations and Content of Premarket Submissions. February 2026. [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/cybersecurity-medical-devices-quality-management-system-considerations-and-content-premarket). The FDA page states that it supersedes the final guidance of the same title issued 27 June 2025. (F: regulator's page; the guidance PDF itself not opened)
-25. U.S. FDA. Applying Human Factors and Usability Engineering to Medical Devices: guidance for industry and FDA staff. Issued 3 August 2026; originally issued 3 February 2016. Docket FDA-2011-D-0469. [fda.gov](https://www.fda.gov/media/80481/download). The guidance states that validation testing should include at least 15 participants from each distinct user population, and describes 15 as a practical minimum. (F)
-26. 21 CFR part 812, Investigational Device Exemptions: §812.2(b), abbreviated requirements, and §812.3(m), significant risk device. eCFR, title 21 current as of 9 December 2026. [ecfr.gov](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-H/part-812). Annual edition: [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title21-vol8/html/CFR-2025-title21-vol8-sec812-3.htm). (F)
-27. U.S. FDA. Medical Devices; Quality System Regulation Amendments. Final rule. *Federal Register*. 2 February 2024;89:7496–7525. Document 2024-01709. Effective 2 February 2026; incorporates ISO 13485:2016 by reference. [federalregister.gov](https://www.federalregister.gov/documents/2024/02/02/2024-01709/medical-devices-quality-system-regulation-amendments). (S)
-28. ISO 14971:2019, Medical devices — Application of risk management to medical devices. (R: title and edition only)
-29. IEC 62304:2006+AMD1:2015, Medical device software — Software life cycle processes. (R: title and edition only)
-30. IEC 60601-1-8:2006+AMD1:2012+AMD2:2020, Alarm systems in medical electrical equipment and systems. (R: title and edition only)
-31. IEC 62366-1:2015+AMD1:2020, Application of usability engineering to medical devices. [IEC webstore](https://webstore.iec.ch/publication/67220). (S: title and edition only)
-32. IEC 60601-1-10:2007+AMD1:2013+AMD2:2020, Requirements for the development of physiologic closed-loop controllers; a second edition is in preparation. (S: title and edition only)
-33. IEC 60601-1, Medical electrical equipment — General requirements for basic safety and essential performance (clause 16, ME systems). Edition to be fixed with the test house. (U)
-34. U.S. FDA. White Paper: Infusion Pump Improvement Initiative. April 2010. [fda.gov](https://www.fda.gov/medical-devices/infusion-pumps/white-paper-infusion-pump-improvement-initiative). The page states that from 2005 through 2009 FDA received approximately 56,000 adverse-event reports associated with infusion pumps and that 87 infusion pump recalls were conducted in that period. (F: regulator's page)
+22. American Society of Anesthesiologists. Standards for Basic Anesthetic Monitoring (last amended 15 October 2025). [asahq.org](https://www.asahq.org/standards-and-practice-parameters/standards-for-basic-anesthetic-monitoring). (R)
+23. The Joint Commission. Sentinel Event Alert 50: Medical device alarm safety in hospitals. 8 April 2013. (R)
+24. U.S. FDA. Clinical Decision Support Software: guidance for industry and FDA staff. Issued 29 January 2026; its cover page states that it supersedes the version issued 6 January 2026. Docket FDA-2017-D-6569. [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software); [guidance PDF](https://www.fda.gov/media/109618/download). The Criterion 1 (signal acquisition system) and Criterion 4 (time-critical decision) wording used in section 6 is taken from the PDF; the Criterion 4 sentence quoted is on page 14. The PDF's guidance history (page 27) records a minor correction to pages 13 and 14 deleting a reference to time-critical decision-making for alignment with the 6 January 2026 update; the quoted sentence remains in the 29 January 2026 text as published. (F)
+25. U.S. FDA. Cybersecurity in Medical Devices: Quality Management System Considerations and Content of Premarket Submissions. February 2026. [fda.gov](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/cybersecurity-medical-devices-quality-management-system-considerations-and-content-premarket). The FDA page states that it supersedes the final guidance of the same title issued 27 June 2025. (F: regulator's page; the guidance PDF itself not opened)
+26. U.S. FDA. Applying Human Factors and Usability Engineering to Medical Devices: guidance for industry and FDA staff. Issued 3 August 2026; originally issued 3 February 2016. Docket FDA-2011-D-0469. [fda.gov](https://www.fda.gov/media/80481/download). The guidance states that validation testing should include at least 15 participants from each distinct user population, and describes 15 as a practical minimum. (F)
+27. 21 CFR part 812, Investigational Device Exemptions: §812.2(b), abbreviated requirements; §812.3(m), significant risk device; §812.3(s), unanticipated adverse device effect; §812.46(b), sponsor evaluation and termination; §812.150(a)(1) and (b)(1), investigator and sponsor reports. eCFR, title 21 current as of 9 December 2026. [ecfr.gov](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-H/part-812). Annual edition: [govinfo.gov](https://www.govinfo.gov/content/pkg/CFR-2025-title21-vol8/html/CFR-2025-title21-vol8-sec812-3.htm). (F)
+28. U.S. FDA. Medical Devices; Quality System Regulation Amendments. Final rule. *Federal Register*. 2 February 2024;89:7496–7525. Document 2024-01709. Effective 2 February 2026; incorporates ISO 13485:2016 by reference. [federalregister.gov](https://www.federalregister.gov/documents/2024/02/02/2024-01709/medical-devices-quality-system-regulation-amendments). (S)
+29. ISO 14971:2019, Medical devices — Application of risk management to medical devices. (R: title and edition only)
+30. IEC 62304:2006+AMD1:2015, Medical device software — Software life cycle processes. (R: title and edition only)
+31. IEC 60601-1-8:2006+AMD1:2012+AMD2:2020, Alarm systems in medical electrical equipment and systems. (R: title and edition only)
+32. IEC 62366-1:2015+AMD1:2020, Application of usability engineering to medical devices. [IEC webstore](https://webstore.iec.ch/publication/67220). (S: title and edition only)
+33. IEC 60601-1-10:2007+AMD1:2013+AMD2:2020, Requirements for the development of physiologic closed-loop controllers; a second edition is in preparation. (S: title and edition only)
+34. IEC 60601-1, Medical electrical equipment — General requirements for basic safety and essential performance (clause 16, ME systems). Edition to be fixed with the test house. (U)
+35. U.S. FDA. White Paper: Infusion Pump Improvement Initiative. April 2010. [fda.gov](https://www.fda.gov/medical-devices/infusion-pumps/white-paper-infusion-pump-improvement-initiative). The page states that from 2005 through 2009 FDA received approximately 56,000 adverse-event reports associated with infusion pumps and that 87 infusion pump recalls were conducted in that period. (F: regulator's page)
 
 **Claim-to-reference audit.** The claims in this paper that rest on a single source, with the level at which that source was checked and what remains to be done before submission.
 
@@ -1260,7 +1294,9 @@ Verification key:
 | One error per 133 anesthetics; 20% incorrect dose, 20% substitution | Webster 2001 | PubMed abstract | Confirm the category percentages in the full text |
 | MAP below 65 mmHg associated with myocardial and kidney injury | Salmasi 2017 | PubMed abstract | Full text, including the relative definitions used for the baseline-relative secondary outcomes |
 | HYPE: TWA 0.44 to 0.10 mmHg; TWA defined over total operation time | Wijnberge 2020 | PubMed abstract (definition is in the abstract) | None |
-| Maheshwari: median TWA 0.14, IQR 0.03–0.39, used for σ = 1.90 | Maheshwari 2020 | PubMed abstract (the publisher's site was not reachable from the drafting environment) | Full text: confirm the TWA denominator matches section 8.5 |
+| Maheshwari: median TWA 0.14, IQR 0.03–0.39, used for σ = 1.90 | Maheshwari 2020 | PubMed abstract (the publisher's site was not reachable from the drafting environment) | Full text: confirm the control-arm distribution and that the protocol definition was applied unchanged |
+| Maheshwari protocol: AUC-MAP = TWA-MAP × duration of observation; primary outcome by Wilcoxon–Mann–Whitney | Maheshwari 2019 | Full text (PubMed Central, E-utilities) | None |
+| 812.3(s) definition; 812.150(a)(1) and (b)(1) 10-working-day reports; 812.46(b)(2) 5- and 15-working-day termination; 812.2(b)(1)(ii) brief explanation to the IRB | 21 CFR 812 | eCFR text, opened | None |
 | POFA stopped early after five severe bradycardias | Beloeil 2021 | PubMed abstract | None |
 | 56,000 pump reports and 87 recalls, 2005–2009 | FDA 2010 | FDA page, opened | None |
 | CONSORT 2025 integrated the Harms extension items | Hopewell 2025 | PubMed abstract | None |
@@ -1273,7 +1309,7 @@ Verification key:
 
 **Project records**
 
-35. Smart-NOA simulator, source commit df478bc (7 December 2026): `simulator/MODEL_CARD.md`, `SAFETY_DESIGN.md`, `simulator/review/CLINICAL-REVIEW-PACKET.md`. [collinbgeorge.com/simulator](https://collinbgeorge.com/simulator/).
+36. Smart-NOA simulator, source commit df478bc (7 December 2026): `simulator/MODEL_CARD.md`, `SAFETY_DESIGN.md`, `simulator/review/CLINICAL-REVIEW-PACKET.md`. [collinbgeorge.com/simulator](https://collinbgeorge.com/simulator/).
 
 ## Appendix A. SPIRIT 2025 item-to-section map
 
