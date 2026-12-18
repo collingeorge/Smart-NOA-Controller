@@ -76,6 +76,14 @@ A record of the build, dated 18 December 2026, with the full figures and their b
 
 The team figures are estimates on stated assumptions, not money spent. None of this changes the project's standing: an educational simulator with fictional patients, not a medical device, nothing clinically validated, and a proposal for studies that have not been approved or started.
 
+## Acknowledgements
+
+The author thanks the University of Washington and the UW Medicine Department of Anesthesiology & Pain Medicine, whose physicians allowed a pre-medical student to observe in the operating room and the critical-care units; the observational hours stated in the proposal's disclosure come from that shadowing. No institutional endorsement or review of this work is claimed or implied.
+
+The author also thanks the makers of ChatGPT (OpenAI) and Claude Code (Anthropic). The simulator, the proposal and this record were drafted, checked and built with those tools under the author's direction, as the proposal's disclosure of AI assistance states. The design decisions, the review responses and the responsibility for errors remain the author's.
+
+A hand-off prompt for presenting this record on the website is at [docs/build-record/HANDOFF_PROMPT.md](docs/build-record/HANDOFF_PROMPT.md).
+
 ## License and author
 
 Copyright © 2025–2026 Collin B. George. The software is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for study, teaching and noncommercial research; commercial use needs a separate licence from the author. Documentation and other written content are under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). "Smart NOA" is the author's trademark. Versions up to commit `b79ed40` (29 November 2026) were released under MIT. Details, attribution requirements and commercial licensing: [NOTICE.md](NOTICE.md). Third-party material retains its own rights.
