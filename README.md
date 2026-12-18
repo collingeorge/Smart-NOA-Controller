@@ -62,16 +62,16 @@ No rate, threshold, or age adjustment is endorsed as a clinical recommendation. 
 
 ## What this took
 
-A record of the build, dated 18 December 2026, with the full figures and their basis on the [What this took](https://collinbgeorge.com/simulator/effort) page ([source](simulator/effort.html)).
+A record of the build, dated 18 December 2026, with the full figures and their basis on the [What this took](https://collinbgeorge.com/projects/smart-noa/build-record) page.
 
 - **What exists.** Repository created 27 November 2025; 304 commits and 76 pull requests to 18 December 2026, 246 of them in the seven weeks from 1 November 2026. About 26,000 lines of JavaScript (engine, UI and tests) and 2,600 of Python; 464 engine tests in 39 suites and 81 Python parity tests; about 80 drug entries with sourced parameters; 7,100 lines of documentation across 35 files; and a 74-page, 47-reference clinical evaluation proposal that went through 14 versions and 12 external review passes between 9 and 18 December 2026.
-- **What it took.** One author, about six weeks of active work, Claude Code as the assistant, and about $300 in AI tooling by the author's account. Drafting, source retrieval and much of the implementation were AI-assisted under the author's direction; the design decisions, review responses and responsibility for errors are the author's.
+- **What it took.** One author, about 300 hours of active work over about six weeks, Claude Code as the assistant, and about $300 in AI tooling by the author's account. Drafting, source retrieval and much of the implementation were AI-assisted under the author's direction; the design decisions, review responses and responsibility for errors are the author's.
 - **What a conventional build would have needed.** A raw estimate, which the author regards as conservative, puts the simulator at six months for two software engineers and a physician. With the proposal added, that is 21 to 23 person-months over 9 to 11 calendar months, and roughly $500k to $800k at salaried rates or $600k to $1.1M contracted, including overheads.
 
 | Measure | Conventional team, estimated | This build, as recorded |
 | --- | --- | --- |
-| Effort | 21 to 23 person-months | about 1.5 months of one person |
-| Calendar time | 9 to 11 months | about 1.5 months active, inside a 13-month span |
+| Effort | 21 to 23 person-months | about 300 hours of one person |
+| Calendar time | 9 to 11 months | about six weeks active, inside a 13-month span |
 | Labor cost | $500k to $1.1M | about $300 in AI tooling; the author's time unpaid |
 
 The team figures are estimates on stated assumptions, not money spent. None of this changes the project's standing: an educational simulator with fictional patients, not a medical device, nothing clinically validated, and a proposal for studies that have not been approved or started.

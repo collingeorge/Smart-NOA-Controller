@@ -9,7 +9,7 @@ You are working in two repositories owned by Collin B. George: **Smart-NOA-Contr
 ## Where the record is
 
 - **README section.** `README.md` in Smart-NOA-Controller, section **"What this took"**, immediately before "License and author". It holds the summary, a three-row comparison table and the caveats. Read it first and keep its figures unchanged. The **"Acknowledgements"** section that follows it must be carried over verbatim wherever the record is shown.
-- **Page source.** `simulator/effort.html`, `simulator/effort.js` and `simulator/css/effort.css` in Smart-NOA-Controller. The CM-2026 builder hosts every non-test file under `simulator/` at `/simulator/`, so the page is live at **https://collinbgeorge.com/simulator/effort**.
+- **Page source.** The site page is rendered by the CM-2026 builder (`recordBody` in `tools/site/build-site.mjs`) at **https://collinbgeorge.com/projects/smart-noa/build-record**, with the figures checked against this README. The earlier simulator-styled page (`simulator/effort.html`, `effort.js`, `css/effort.css`) has been removed; the old address redirects to the new page.
 - **Figures and their sources.** All counts are in the page markup and repeated in its tables. Repository history: created 27 November 2025; 304 commits and 76 pull requests to 18 December 2026, 246 of them since 1 November 2026. Code: about 26,000 lines of JavaScript (engine, UI, tests) and 2,600 of Python. Tests: 464 engine tests in 39 suites (`simulator/TESTING.md`) and 81 Python tests. About 80 drug entries in `simulator/data/drugs.js`. 7,100 lines of documentation across 35 Markdown files. The proposal (`CLINICAL_IMPLEMENTATION_PROTOCOL.md`): 1,505 lines, 74 pages as PDF, 47 verified references, 14 versions and 12 external review passes between 9 and 18 December 2026.
 - **Estimates.** A raw estimate obtained by the author, which the author regards as conservative: two software engineers and a physician for six months on the simulator. With the proposal added: 21 to 23 person-months, 9 to 11 calendar months, roughly $500k to $800k salaried and $600k to $1.1M contracted, overheads included. Actual: one author, about six weeks of active work, Claude Code as the assistant, about $300 in AI tooling by the author's account. These are equivalent-cost estimates on stated assumptions, not money spent. Say so wherever they appear.
 
@@ -17,7 +17,7 @@ You are working in two repositories owned by Collin B. George: **Smart-NOA-Contr
 
 1. An educational browser simulator of general anesthesia and sedation with fictional patients, label-calibrated pharmacology, a live monitor, and an interlock core (holds on low heart rate and low mean arterial pressure, drug-context rules, a sudden-drop exception, a gap-bridging timer) specified in a hazard-driven safety design and covered by regression, parity, stress and UI test suites and pairwise audits.
 2. A clinical evaluation proposal for testing the rules as a read-only advisory: bench and replay testing, shadow mode, simulation-center usability and a randomized trial behind go/no-go gates, with two estimands, a blinded upward-only re-estimation rule, simulation studies with code, a device-status argument from the FDA clinical decision support guidance and 21 CFR 812, a SPIRIT 2025 map and a graded claim-to-reference audit.
-3. The build record itself: the README section and the `/simulator/effort` page.
+3. The build record itself: the README section and the `/projects/smart-noa/build-record` page.
 
 ## What to do
 
