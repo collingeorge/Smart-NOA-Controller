@@ -1,0 +1,75 @@
+/* What this took: build effort page. Light theme only, matching the other simulator pages.
+   Series colours follow a validated two-slot categorical palette; identity is never colour alone
+   (every bar carries a direct label and the table below repeats every figure). */
+.effort { max-width: 1100px; margin: 0 auto; padding: 1rem 16px 3rem; }
+.effort .lede { font-size: 1.1rem; max-width: 62ch; }
+.effort .notice { background: #fff4d6; border-left: 4px solid var(--gold); padding: .6rem .9rem; font-size: .92rem; }
+.effort section { margin-top: 2.2rem; }
+.effort .card { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 1.1rem 1.2rem; }
+.effort h2 { margin-top: 0; }
+.effort .eyebrow { font-family: var(--sans); font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 .3rem; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: 1fr; gap: 1rem; align-items: center; }
+@media (min-width: 760px) { .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }
+.hero__figure { font-family: var(--sans); font-size: clamp(48px, 9vw, 84px); font-weight: 700; color: var(--navy); line-height: 1; margin: 0; }
+.hero__label { color: var(--muted); margin: .4rem 0 0; }
+.hero__text p { margin: 0 0 .6rem; }
+
+/* stat tiles */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 640px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tile { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1rem; }
+.tile__value { font-family: var(--sans); font-size: 2rem; font-weight: 700; color: var(--navy); line-height: 1.1; }
+.tile__label { color: var(--muted); font-size: .88rem; margin-top: .2rem; }
+
+/* two-column facts */
+.two { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+@media (min-width: 760px) { .two { grid-template-columns: 1fr 1fr; } }
+.two ul { margin: .4rem 0 0; padding-left: 1.2rem; }
+.two li { margin: .25rem 0; }
+
+/* comparison: small multiples, one scale per measure */
+.compare { display: grid; grid-template-columns: 1fr; gap: 1.2rem; }
+@media (min-width: 900px) { .compare { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.measure h3 { font-family: var(--sans); font-size: 1rem; margin-bottom: .6rem; }
+.bar-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) minmax(5rem, auto); gap: .5rem; align-items: center; margin: .45rem 0; }
+.bar-row__name { font-size: .88rem; color: var(--ink); }
+.bar-track { position: relative; height: 22px; background: var(--wash); border-radius: 4px; overflow: visible; }
+.bar { position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 0 4px 4px 0; transition: width 1.2s cubic-bezier(.2,.7,.2,1); min-width: 3px; }
+.bar--range { opacity: .35; }
+.bar--team { background: #257de0; }
+.bar--solo { background: #f47230; }
+.bar-label { font-size: .85rem; color: var(--ink); line-height: 1.2; }
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .88rem; margin: 0 0 .8rem; padding: 0; list-style: none; }
+.legend li { display: flex; align-items: center; gap: .4rem; }
+.swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.swatch--team { background: #257de0; }
+.swatch--solo { background: #f47230; }
+
+/* activity by month: one hue, magnitude */
+.months { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; align-items: end; height: 160px; margin-top: .8rem; }
+.month { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.month__bar { background: var(--navy); border-radius: 4px 4px 0 0; height: 0; transition: height 1s cubic-bezier(.2,.7,.2,1); }
+.month__bar--zero { height: 2px !important; background: var(--line); }
+.month__n { text-align: center; font-size: .72rem; color: var(--ink); line-height: 1.3; }
+.month-axis { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; font-size: .68rem; color: var(--muted); text-align: center; margin-top: .3rem; }
+.month-axis span:nth-child(odd) { visibility: hidden; }
+@media (min-width: 640px) { .month-axis span:nth-child(odd) { visibility: visible; } }
+
+/* tables */
+.table-wrap { overflow-x: auto; }
+.effort table { width: 100%; min-width: 36rem; border-collapse: collapse; font-size: .9rem; margin-top: .6rem; }
+.effort th, .effort td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.effort th { font-family: var(--sans); font-weight: 600; color: var(--navy); }
+.effort td.num, .effort th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.effort tfoot td { font-weight: 600; }
+.caveats li { margin: .35rem 0; }
+
+/* motion: everything animates once on reveal; reduced motion gets the final state at once */
+.reveal { opacity: 0; transform: translateY(8px); transition: opacity .6s ease, transform .6s ease; }
+.reveal.is-in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .bar, .month__bar { transition: none; }
+}
