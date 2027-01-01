@@ -1,24 +1,18 @@
 name: Simulator tests
 # Regression, safety and software-security checks for the web simulator and the Python reference controller,
-# run on every push to main. Results are public on the repository's Actions tab and summarized in
+# run on every pull request and every push to main (every change, documentation included: on 18 Dec 2026 a style
+# failure in docs/ reached main unseen because pull requests were not tested). Results are public on the repository's Actions tab and summarized in
 # simulator/TESTING.md and on the simulator's audit page (/simulator/audit).
 # EDUCATIONAL SIMULATION — fictional patients — not a medical device.
 on:
   push:
     branches: [main]
-    paths:
-      - "simulator/**"
-      - "*.py"
-      - "config.yaml"
-      - "requirements.txt"
-      - "pyproject.toml"
-      - "SAFETY_DESIGN.md"
-      - ".github/workflows/simulator-tests.yml"
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: simulator-tests
+  group: simulator-tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:

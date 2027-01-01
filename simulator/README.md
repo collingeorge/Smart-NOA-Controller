@@ -135,7 +135,7 @@ Every dose, range, ceiling, threshold and score cut-off comes from `data/drugs.j
 
 - HR < 48 sets dexmedetomidine to zero.
 - MAP < 60 sets dexmedetomidine and lidocaine to zero.
-- An unusable sensor value sets the dexmedetomidine, ketamine and lidocaine infusions to zero and turns the status RED. Unusable includes a value outside the simulation plausibility limits (HR and MAP 0–300) and a one-second drop of more than 40 /min (HR) or 30 mmHg (MAP); these are simulation limits, not clinical standards, and only drops are checked.
+- An unusable heart-rate or MAP value sets the dexmedetomidine, ketamine and lidocaine infusions to zero and turns the status RED. Unusable includes a value outside the simulation plausibility limits (HR and MAP 0–300) and a one-second drop of more than 40 /min (HR) or 30 mmHg (MAP); these are simulation limits, not clinical standards, and only drops are checked. An SpO2 probe fault is different: it raises a HIGH alarm and blocks new propofol boluses during induction and sedation, but it does not stop running infusions.
 - Holds latch and are never released automatically. The hold keeps its trigger reasons (with times), shown in a banner, in the interlock panel and in the debrief until it is released; after every 10 simulated minutes a non-blocking long-hold note is logged (not an alarm; guided/automatic modes do not pause for it).
 - The free-text lockouts and the simulation rate ceilings apply (dexmedetomidine 0.5 mcg/kg/h, ketamine 0.2 mg/kg/h, lidocaine 1.5 mg/kg/h). A rate is compared with its ceiling in the Python unit with the same tolerance (1e-9) as `smart_noa_controller.py` (`RATE_CEILING_TOLERANCE`), so a rate exactly at the ceiling is accepted in both.
 
@@ -161,7 +161,7 @@ npm run test:ui
 # emergency-rescue stress matrix: full run (about 40 s on 4 cores), regenerates EMERGENCY_STRESS.md
 #   runs the engine stops before the emergency (set-up refusals) are listed separately in the report
 
-# CI: .github/workflows/simulator-tests.yml runs the suite above and the browser smoke test on every push to main
+# CI: .github/workflows/simulator-tests.yml runs the suite above and the browser smoke test on every pull request and push to main
 # Testing and audit record (every test, latest results, audit history, untested areas): TESTING.md; web page: audit.html
 # Audit records: AUDIT-2026-11-29.md (latest), AUDIT-07E.md, AUDIT_2026-11.md (detailed log)
 node tools/emergency-stress-report.mjs
