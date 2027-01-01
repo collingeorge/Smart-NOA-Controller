@@ -92,6 +92,22 @@ export const ALARM_THRESHOLDS = Object.freeze({
   SPO2_LOW: 90, SPO2_LOW_CLEAR: 92, APNOEA_SEC: 30, MAP_LOW: 65, MAP_LOW_CLEAR: 67, MAP_HIGH: 120, MAP_HIGH_CLEAR: 118,
   HR_HIGH: 120, HR_HIGH_CLEAR: 118, MAP_CRITICAL_CLEAR: 62, HR_CRITICAL_CLEAR: 50, TOFR_EXTUBATION: 0.9,
 });
+/**
+ * Text of a level alarm with a clearing margin (audit of 1 January 2027: the trigger comparison was printed for the
+ * whole time the alarm was listed, so a recovering MAP read "MAP 66 < 65 mmHg"). Display only; triggering is unchanged.
+ *   message         past the limit: "MAP 64 < 65 mmHg"; inside the margin: the value, the limit and where it clears.
+ *   clearedMessage  kept on a cleared alarm until it is acknowledged. An unusable reading never counts as recovery.
+ */
+export function levelAlarmText(name, v, unit, op, limit, clearAt, note = '') {
+  const usable = isFiniteNumber(v);
+  const past = `${op} ${limit}${unit}${note}`;
+  const beyond = usable && (op === '<' ? v < limit : v > limit);
+  return {
+    message: !usable ? `${name} unusable` : beyond ? `${name} ${v}${unit === '%' ? '%' : ''} ${past}`
+      : `${name} ${v}${unit}, recovering; alarm limit ${past}, clears at ${clearAt}${unit}`,
+    clearedMessage: `${name} was ${past}; ${usable ? `recovered to ${v}${unit}` : 'the reading then became unusable'}`,
+  };
+}
 // Nociceptive stimulus profile and other orchestrator constants (ILLUSTRATIVE author estimates).
 export const STIMULUS = Object.freeze({
   INCISION: 0.9, INCISION_SEC: 120, MAINTENANCE: 0.55, CLOSING: 0.3, CLOSING_SEC: 300,
@@ -1513,15 +1529,15 @@ class Simulation {
     const hy = (id, on, stayOn) => { const a = on || (this._alarmOn.has(id) && stayOn); if (a) this._alarmOn.add(id); else this._alarmOn.delete(id); return a; };
     const target = this.plan.mode === 'MAC' ? this.plan.sedationTarget : null;
     const A = ALARM_THRESHOLDS;
-    const R = (x) => (ok(x) ? x : 'unusable'); // display text: an unusable reading never prints as NaN
+    const text = levelAlarmText;
     const conds = [
-      { id: 'spo2_low', priority: 'high', message: `SpO2 ${R(V.spo2)}% < ${A.SPO2_LOW}%`, active: hy('spo2_low', ok(V.spo2) && V.spo2 < A.SPO2_LOW, ok(V.spo2) && V.spo2 < A.SPO2_LOW_CLEAR) },
+      { id: 'spo2_low', priority: 'high', ...text('SpO2', V.spo2, '%', '<', A.SPO2_LOW, A.SPO2_LOW_CLEAR), active: hy('spo2_low', ok(V.spo2) && V.spo2 < A.SPO2_LOW, ok(V.spo2) && V.spo2 < A.SPO2_LOW_CLEAR) },
       { id: 'apnea', priority: 'high', message: `Apnoea > ${A.APNOEA_SEC} s without ventilation (${Math.round(out._true.apnoeaSec)} s)`, active: out._true.apnoeaSec > A.APNOEA_SEC },
-      { id: 'map_critical', priority: 'high', message: `MAP ${R(V.map)} < ${NOA_CONFIG.hemodynamic_thresholds.map_critical_low} mmHg (interlock threshold)`, active: hy('map_critical', ok(V.map) && V.map < NOA_CONFIG.hemodynamic_thresholds.map_critical_low, ok(V.map) && V.map < A.MAP_CRITICAL_CLEAR) },
-      { id: 'hr_critical', priority: 'high', message: `HR ${R(V.hr)} < ${NOA_CONFIG.hemodynamic_thresholds.hr_critical_low} /min (interlock threshold)`, active: hy('hr_critical', ok(V.hr) && V.hr < NOA_CONFIG.hemodynamic_thresholds.hr_critical_low, ok(V.hr) && V.hr < A.HR_CRITICAL_CLEAR) },
-      { id: 'map_low', priority: 'medium', message: `MAP ${R(V.map)} < 65 mmHg`, active: hy('map_low', ok(V.map) && V.map < A.MAP_LOW, ok(V.map) && V.map < A.MAP_LOW_CLEAR) },
-      { id: 'map_high', priority: 'medium', message: `MAP ${R(V.map)} > 120 mmHg`, active: hy('map_high', ok(V.map) && V.map > A.MAP_HIGH, ok(V.map) && V.map > A.MAP_HIGH_CLEAR) },
-      { id: 'hr_high', priority: 'medium', message: `HR ${R(V.hr)} > 120 /min`, active: hy('hr_high', ok(V.hr) && V.hr > A.HR_HIGH, ok(V.hr) && V.hr > A.HR_HIGH_CLEAR) },
+      { id: 'map_critical', priority: 'high', ...text('MAP', V.map, ' mmHg', '<', NOA_CONFIG.hemodynamic_thresholds.map_critical_low, A.MAP_CRITICAL_CLEAR, ' (interlock threshold)'), active: hy('map_critical', ok(V.map) && V.map < NOA_CONFIG.hemodynamic_thresholds.map_critical_low, ok(V.map) && V.map < A.MAP_CRITICAL_CLEAR) },
+      { id: 'hr_critical', priority: 'high', ...text('HR', V.hr, ' /min', '<', NOA_CONFIG.hemodynamic_thresholds.hr_critical_low, A.HR_CRITICAL_CLEAR, ' (interlock threshold)'), active: hy('hr_critical', ok(V.hr) && V.hr < NOA_CONFIG.hemodynamic_thresholds.hr_critical_low, ok(V.hr) && V.hr < A.HR_CRITICAL_CLEAR) },
+      { id: 'map_low', priority: 'medium', ...text('MAP', V.map, ' mmHg', '<', A.MAP_LOW, A.MAP_LOW_CLEAR), active: hy('map_low', ok(V.map) && V.map < A.MAP_LOW, ok(V.map) && V.map < A.MAP_LOW_CLEAR) },
+      { id: 'map_high', priority: 'medium', ...text('MAP', V.map, ' mmHg', '>', A.MAP_HIGH, A.MAP_HIGH_CLEAR), active: hy('map_high', ok(V.map) && V.map > A.MAP_HIGH, ok(V.map) && V.map > A.MAP_HIGH_CLEAR) },
+      { id: 'hr_high', priority: 'medium', ...text('HR', V.hr, ' /min', '>', A.HR_HIGH, A.HR_HIGH_CLEAR), active: hy('hr_high', ok(V.hr) && V.hr > A.HR_HIGH, ok(V.hr) && V.hr > A.HR_HIGH_CLEAR) },
       { id: 'sensor_fault_hr', priority: 'high', message: 'HR sensor fault (unusable reading)', active: S.sensors.hr === 'fault' },
       { id: 'sensor_fault_map', priority: 'high', message: 'MAP sensor fault (unusable reading)', active: S.sensors.map === 'fault' },
       { id: 'sensor_fault_spo2', priority: 'high', message: 'SpO2 probe off / sensor fault', active: S.sensors.spo2 === 'fault' },
@@ -1612,8 +1628,12 @@ class Simulation {
     const armed = this._depthHighArmed(V);
     this._depthHighSec = armed && V.depthIndex > hi ? (this._depthHighSec || 0) + h : 0;
     const active = hy('depth_high', armed && this._depthHighSec >= N - 1e-9, armed && V.depthIndex > clr);
+    const above = !isFiniteNumber(V.depthIndex) || V.depthIndex > hi; // inside the clearing margin the index is not above the limit
     return { id: 'depth_high', priority: TIMING_CONFIG.DEPTH_HIGH_ALARM_PRIORITY.value, active,
-      message: `Processed-EEG index ${V.depthIndex} > ${hi} for ≥ ${N} s during general anaesthesia — risk of awareness; check hypnotic delivery (simulated index, illustrative)` };
+      message: above
+        ? `Processed-EEG index ${V.depthIndex} > ${hi} for ≥ ${N} s during general anaesthesia — risk of awareness; check hypnotic delivery (simulated index, illustrative)`
+        : `Processed-EEG index ${V.depthIndex}, recovering; alarm limit > ${hi} for ≥ ${N} s during general anaesthesia, clears at ${clr} — check hypnotic delivery (simulated index, illustrative)`,
+      clearedMessage: `Processed-EEG index was > ${hi} for ≥ ${N} s during general anaesthesia; condition ended${isFiniteNumber(V.depthIndex) ? ` at index ${V.depthIndex}` : ''} (simulated index, illustrative)` };
   }
 
   /** Plan-level maintenance-hypnotic check for this case (engine/plan-safety.js), with the case's lockouts. */

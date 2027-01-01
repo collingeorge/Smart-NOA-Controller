@@ -53,7 +53,7 @@ export const PRIORITY_SHAPES = { high: '!!!', medium: '!!', low: '!' };
 
 export const INTERLOCK_TEXT = {
   GREEN: 'GREEN — no interlock action',
-  RED: 'RED — fault or threshold breach; the affected controlled infusions are zeroed (all three on an unusable sensor reading)',
+  RED: 'RED — fault or threshold breach; the affected controlled infusions are zeroed (all three on an unusable heart-rate or MAP reading)',
   HOLD: 'HOLD — latched; held infusions stay at zero (release with “Resume hold” after reviewing the cause; nothing restarts automatically)',
   INITIALIZING: 'INITIALIZING — waiting for first monitor reading',
 };

@@ -32,7 +32,8 @@ def load(name, path=None):
             raw = f.read()
         source = path
     else:
-        with urllib.request.urlopen(API + name, timeout=300) as r:
+        # API is a fixed https:// address and name is one of two literals in main(), so no other scheme is possible.
+        with urllib.request.urlopen(API + name, timeout=300) as r:  # noqa: S310  # nosec B310
             raw = r.read()
         source = API + name
     if raw[:2] == b"\x1f\x8b":  # the API serves the lists gzip-compressed

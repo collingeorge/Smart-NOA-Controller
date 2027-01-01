@@ -30,19 +30,20 @@ export class AlarmManager {
       a.priority = priority; a.message = message;
     }
   }
-  _clear(tSec, id) {
+  _clear(tSec, id, clearedMessage = null) {
     const a = this.map.get(id);
     if (!a || !a.active) return;
     a.active = false;
+    if (clearedMessage) a.message = clearedMessage; // the history keeps the text the alarm was raised with
     for (let i = this.history.length - 1; i >= 0; i--) if (this.history[i].id === id && this.history[i].clearedSec === null) { this.history[i].clearedSec = tSec; break; }
     if (a.acknowledged) this.map.delete(id);
   }
-  /** conditions: [{ id, priority, message, active }] — level-type alarms evaluated each step. */
+  /** conditions: [{ id, priority, message, active, clearedMessage? }] — level-type alarms evaluated each step. */
   update(tSec, conditions) {
     const seen = new Set();
     for (const c of conditions) {
       seen.add(c.id);
-      if (c.active) this._activate(tSec, c.id, c.priority, c.message); else this._clear(tSec, c.id);
+      if (c.active) this._activate(tSec, c.id, c.priority, c.message); else this._clear(tSec, c.id, c.clearedMessage);
     }
     for (const [id, a] of this.map) {
       if (a.active && !seen.has(id) && !this.pulses.has(id)) this._clear(tSec, id);

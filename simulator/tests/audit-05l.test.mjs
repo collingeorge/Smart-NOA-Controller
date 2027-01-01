@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { REAL, clinicianResolves } from './helpers.mjs';
 import { derivePatient } from '../engine/patient.js';
-import { createSimulation } from '../engine/sim.js';
+import { createSimulation, levelAlarmText } from '../engine/sim.js';
 import { NOA_CONFIG, CONTROLLED, PY_TO_SIM_ID } from '../engine/interlocks.js';
 import { EXAMPLE_PATIENTS, EXAMPLE_PLANS, buildPlan } from '../data/scenarios.js';
 import { createAutoRunner } from '../engine/autorun.js';
@@ -40,9 +40,39 @@ if (REAL) {
   test('A05l-3a critical MAP/HR alarm texts read NOA_CONFIG.hemodynamic_thresholds (no hard-coded 60 / 48)', () => {
     const code = src('../engine/sim.js').replace(/^\s*\/\/.*$/gm, '');
     assert.ok(!/<\s*60 mmHg/.test(code) && !/<\s*48 \/min/.test(code), 'no literal threshold in the alarm messages');
-    assert.match(code, /< \$\{NOA_CONFIG\.hemodynamic_thresholds\.map_critical_low\} mmHg \(interlock threshold\)/);
-    assert.match(code, /< \$\{NOA_CONFIG\.hemodynamic_thresholds\.hr_critical_low\} \/min \(interlock threshold\)/);
-    const { sim } = hemorrhageCase();
+    assert.match(code, /text\('MAP', V\.map, ' mmHg', '<', NOA_CONFIG\.hemodynamic_thresholds\.map_critical_low, A\.MAP_CRITICAL_CLEAR, ' \(interlock threshold\)'\)/);
+    assert.match(code, /text\('HR', V\.hr, ' \/min', '<', NOA_CONFIG\.hemodynamic_thresholds\.hr_critical_low, A\.HR_CRITICAL_CLEAR, ' \(interlock threshold\)'\)/);
+    // Audit of 1 January 2027: a listed alarm never states a comparison that is untrue for the value it prints, while
+    // active, inside the clearing margin, or cleared and waiting for acknowledgment (it read "MAP 66 < 65 mmHg").
+    const claim = /(?:SpO2|MAP|HR|index) ([\d.]+)%? ([<>]) ([\d.]+)/;
+    const seen = { beyond: new Set(), margin: new Set(), cleared: new Set() };
+    const check = (s) => {
+      for (const a of s.state.alarms) {
+        const m = claim.exec(a.message);
+        if (m) assert.ok(m[2] === '<' ? +m[1] < +m[3] : +m[1] > +m[3], `t=${s.state.tSec}: untrue alarm text "${a.message}"`);
+        if (/, recovering; alarm limit/.test(a.message)) { assert.ok(a.active, a.message); seen.margin.add(a.id); }
+        else if (/ was [<>] /.test(a.message)) { assert.ok(!a.active, a.message); seen.cleared.add(a.id); }
+        else if (m) { assert.ok(a.active, `cleared alarm still shows its trigger text: ${a.message}`); seen.beyond.add(a.id); }
+      }
+    };
+    const { sim } = hemorrhageCase(check);
+    for (const event of ['vagal_bradycardia', 'hemorrhage', 'light_anesthesia_stimulus']) {
+      const p = pat('healthy_adult');
+      const s = createSimulation({ patient: p, plan: buildPlan(ex('ga_healthy'), p, REAL).plan, seed: 1, library: REAL });
+      const r = createAutoRunner({ sim: s, mode: 'full' }); r.start();
+      for (let i = 0; i < 3600; i++) { s.step(1); r.tick(); if (i === 1800) s.inject(event); check(s); }
+    }
+    for (const id of ['map_critical', 'map_low', 'hr_critical']) for (const k of ['beyond', 'margin', 'cleared']) assert.ok(seen[k].has(id), `${id} seen ${k}`);
+    // Every level alarm, every whole value around its limit and clearing point, and an unusable reading.
+    for (const [n, u, op, lim, clr] of [['SpO2', '%', '<', 90, 92], ['MAP', ' mmHg', '<', 65, 67], ['MAP', ' mmHg', '<', 60, 62], ['HR', ' /min', '<', 48, 50], ['MAP', ' mmHg', '>', 120, 118], ['HR', ' /min', '>', 120, 118]]) {
+      for (let v = lim - 5; v <= lim + 5; v++) {
+        const t = levelAlarmText(n, v, u, op, lim, clr); const beyond = op === '<' ? v < lim : v > lim;
+        assert.equal(t.message, beyond ? `${n} ${v}${u === '%' ? '%' : ''} ${op} ${lim}${u}` : `${n} ${v}${u}, recovering; alarm limit ${op} ${lim}${u}, clears at ${clr}${u}`);
+      }
+      const bad = levelAlarmText(n, NaN, u, op, lim, clr);
+      assert.equal(bad.clearedMessage, `${n} was ${op} ${lim}${u}; the reading then became unusable`);
+      assert.ok(!/NaN/.test(bad.message + bad.clearedMessage));
+    }
     const msgs = sim.alarmMgr.history.filter((h) => h.id === 'map_critical').map((h) => h.message);
     assert.ok(msgs.length > 0, 'map_critical alarm raised in the hemorrhage case');
     for (const m of msgs) assert.match(m, new RegExp(`^MAP (\\d+|unusable) < ${THR.map_critical_low} mmHg \\(interlock threshold\\)$`));

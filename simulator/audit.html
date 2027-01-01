@@ -13,7 +13,7 @@
   </div></header>
   <main id="main" class="container">
     <h1>Testing and audit</h1>
-    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 7 December 2026: “Skip to alarms” now sits next to the Run heading (<a href="#change-2026-12-07c">details</a>); the browser tests run in Chromium, Firefox and WebKit (<a href="#change-2026-12-07b">details</a>). Earlier, on 5 December: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>); the layout was revised after a usability review (<a href="#change-2026-12-05e">details</a>) and its section links now move keyboard focus (<a href="#change-2026-12-05f">details</a>). 7 December 2026: keyboard-only HIGH alarm acknowledgment tested, and a focus fix (<a href="#change-2026-12-07">details</a>).</p>
+    <p>Every automated and manual test that covers this simulator and its website: what each checks, the latest results, the audit history, and what remains untested. Last updated 1 January 2027: a repeat regression audit corrected alarm text that could state a false comparison, the failing Python checks and several descriptions (<a href="#change-2027-01-01">details</a>). Earlier, on 7 December 2026: “Skip to alarms” now sits next to the Run heading (<a href="#change-2026-12-07c">details</a>); the browser tests run in Chromium, Firefox and WebKit (<a href="#change-2026-12-07b">details</a>). Earlier, on 5 December: guided mode now pauses with an early prompt when maintenance has not been started (<a href="#change-2026-12-05">details</a>); the Run screen shows the airway and haemodynamic monitors side by side, stops the clock on a new HIGH alarm, and guided mode pauses once when a transition waits past its time limit (<a href="#change-2026-12-05b">details</a>); the TIVA example was revised for realism (<a href="#change-2026-12-05c">details</a>); remifentanil and maintenance IV fluids were added (<a href="#change-2026-12-05d">details</a>); the layout was revised after a usability review (<a href="#change-2026-12-05e">details</a>) and its section links now move keyboard focus (<a href="#change-2026-12-05f">details</a>). 7 December 2026: keyboard-only HIGH alarm acknowledgment tested, and a focus fix (<a href="#change-2026-12-07">details</a>).</p>
     <p class="notice">Fictional-patient educational simulator. Not a medical device and not validated for clinical use.</p>
     <nav class="actions" aria-label="On this page">
       <a class="btn" href="#current-results">Current results</a>
@@ -29,7 +29,7 @@
     <section class="card" id="verify">
       <h2>How to verify these results</h2>
       <ul>
-        <li><strong>Automated runs:</strong> every push to the main branch runs the full test workflow on GitHub. Each run, with its complete log, is public: <a href="https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml">Smart NOA test runs</a>. The workflow does not run on pull requests, so a failure appears only after merging (see <a href="#audit-2026-12-03">3 December, finding 1</a>).</li>
+        <li><strong>Automated runs:</strong> every pull request and every push to the main branch runs the full test workflow on GitHub. Each run, with its complete log, is public: <a href="https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml">Smart NOA test runs</a>. Until 1 January 2027 it did not run on pull requests, so failures appeared only after merging (<a href="#change-2027-01-01">details</a>).</li>
         <li><strong>Run it yourself:</strong> every command used in the latest audit is listed in <a href="AUDIT-2026-12-03.md#how-to-reproduce">How to reproduce</a>.</li>
         <li><strong>Website build:</strong> the site is rebuilt and checked by the <a href="https://github.com/collingeorge/CM-2026/actions/workflows/full-html-site.yml">website build workflow</a>, which verifies every source file before publishing.</li>
         <li><strong>Source and test code:</strong> <a href="https://github.com/collingeorge/Smart-NOA-Controller/tree/main/simulator/tests">simulator tests on GitHub</a>; the same record in text form: <a href="TESTING.md">TESTING.md</a>.</li>
@@ -48,8 +48,8 @@
           <tr><td>Documentation consistency</td><td>Model card, safety diagrams and the clinical review worksheet regenerated and compared with the code</td><td>Match</td></tr>
           <tr><td>Static analysis, JavaScript</td><td>ESLint, including rules that forbid <code>eval</code>, <code>new Function</code> and <code>javascript:</code> URLs</td><td>0 problems</td></tr>
           <tr><td>Python reference controller</td><td>81 unit tests</td><td>81 passed</td></tr>
-          <tr><td>Static and security analysis, Python</td><td>ruff (including security rules) and bandit</td><td>ruff: all checks passed; bandit: no issues (0 low, 0 medium, 0 high) in 1,933 lines, 0 files skipped. On GitHub, bandit had been skipping every file (<a href="#audit-2026-12-03">finding 2</a>)</td></tr>
-          <tr><td>Dependencies</td><td><code>npm audit</code> (runtime and development)</td><td>0 vulnerabilities</td></tr>
+          <tr><td>Static and security analysis, Python</td><td>ruff (including security rules) and bandit</td><td>ruff: all checks passed; bandit: no issues (0 low, 0 medium, 0 high) in 2,096 lines, 0 files skipped. The GitHub job failed from 18 December 2026 until the <a href="#change-2027-01-01">1 January fix</a>. Before 3 December, bandit on GitHub had been skipping every file (<a href="#audit-2026-12-03">finding 2</a>)</td></tr>
+          <tr><td>Dependencies</td><td><code>npm audit</code> (runtime and development)</td><td>0 vulnerabilities, after updating js-yaml, a linter dependency that is not published (<a href="#change-2027-01-01">1 January</a>)</td></tr>
           <tr><td>Emergency stress matrix</td><td>1,812 scripted emergency runs, including abusive dosing</td><td>0 safety violations, 0 errors</td></tr>
           <tr><td>Text contrast, whole site</td><td>Every visible text element on all 395 pages, against WCAG 2.2 Level AA (4.5:1; 3:1 for large text)</td><td>Pass, apart from one exempt decorative arrow</td></tr>
           <tr><td>Website build</td><td>Every published source file checked against its recorded SHA-256 fingerprint (440 files); links, anchors and security validation</td><td>Pass; local crawl: 14,017 links, all working</td></tr>
@@ -135,6 +135,7 @@
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Summary</th></tr></thead>
         <tbody>
+          <tr><td>1 Jan 2027</td><td><a href="AUDIT-2027-01-01.md">Audit record</a></td><td>Repeat regression audit: all functional suites pass. Corrected: alarm text that could state a false comparison, failing Python checks on GitHub, sensor-fault wording and two build-record figures. The test workflow now runs on pull requests.</td></tr>
           <tr><td>7 Dec 2026</td><td><a href="AUDIT-2026-12-07c.md">Change record</a></td><td>“Skip to alarms” moved next to the Run heading, where focus lands when the step opens: one Tab, Enter, one Tab reaches Acknowledge.</td></tr>
           <tr><td>7 Dec 2026</td><td><a href="AUDIT-2026-12-07b.md">Change record</a></td><td>Browser tests in Firefox and WebKit as well as Chromium; they found a WebKit page-width bug (fixed) and an intermittent WebKit crash on GitHub that stopped after a Playwright upgrade. “Skip to alarms” link; Debrief link labels; clinical review packet and screen-reader script drafted.</td></tr>
           <tr><td>7 Dec 2026</td><td><a href="AUDIT-2026-12-07.md">Change record</a></td><td>External audit follow-up: keyboard-only HIGH alarm acknowledgment test (Tab, Enter; nothing else changes; guided mode stays paused). It found focus falling to the page body after the last acknowledgment, fixed. Live security headers checked. 464 engine and 41 browser tests pass</td></tr>
@@ -171,6 +172,20 @@
         <li>21 source pages behind publisher bot checks were not re-opened in the last link check.</li>
         <li>No independent penetration test. These checks cover the published files, headers and the simulator's inputs; anyone can alter their own copy of a web page with browser developer tools.</li>
       </ul>
+    </section>
+
+    <section class="card" id="change-2027-01-01">
+      <h2>1 January 2027 — repeat regression audit: alarm text and public checks</h2>
+      <p>Every functional suite passed. The audit also compared the public statements about the simulator with what the code does, and found these mistakes. No dose limit, alarm trigger, interlock or physiology value changed.</p>
+      <ul>
+        <li><strong>Alarm text:</strong> seven alarms clear a little past their trigger value so that they do not flicker. Meanwhile, and until acknowledged, they could state a false comparison, such as “MAP 66 &lt; 65 mmHg”. They now say that the value is recovering, and where the alarm clears. Alarms were raised and cleared at the right values throughout.</li>
+        <li><strong>Public checks:</strong> the Python style check had failed on GitHub since 18 December 2026, and the security scan after it was skipped. Both pass again. The workflow now also runs on every pull request, so a failure shows before merging.</li>
+        <li><strong>Sensor faults:</strong> an unusable heart-rate or blood-pressure reading stops the controlled infusions. An oxygen-probe fault raises a HIGH alarm and blocks new propofol boluses during induction and sedation, but running infusions continue. Some descriptions had said that any unusable reading stops the infusions.</li>
+        <li><strong>Build record:</strong> the library has 25 drugs, 3 antibiotics and 2 IV fluids, not about 80 entries, and the proposal PDF has 67 pages, not 74.</li>
+        <li><strong>Tests:</strong> an existing test now reads every alarm in every simulated second of four runs with emergencies; it fails on the previous version.</li>
+        <li><strong>Limits:</strong> no clinician has reviewed the alarm wording.</li>
+      </ul>
+      <p><a href="AUDIT-2027-01-01.md">Full audit record</a></p>
     </section>
 
     <section class="card" id="change-2026-12-05">

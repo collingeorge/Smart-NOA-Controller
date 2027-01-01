@@ -2,11 +2,11 @@
 
 > Fictional-patient educational simulator. Not a medical device and not validated for clinical use. This page lists every automated and manual test that covers the simulator and its website, what each one checks, the latest results, the audit history and what remains untested. The web version is the simulator's **Testing & audit** page (`/simulator/audit`).
 
-Last updated: 5 December 2026. Latest changes: guided mode's early maintenance prompt; the side-by-side Run view, the manual clock stop on a new HIGH alarm and the guided timeout pause, with a visible-browser click-through of every example case ([AUDIT-2026-12-05.md](AUDIT-2026-12-05.md), both sections). The latest full audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
+Last updated: 1 January 2027. Latest changes: a repeat regression audit corrected alarm text that could state a false comparison, the failing Python checks and several descriptions ([AUDIT-2027-01-01.md](AUDIT-2027-01-01.md)). Earlier: guided mode's early maintenance prompt; the side-by-side Run view, the manual clock stop on a new HIGH alarm and the guided timeout pause, with a visible-browser click-through of every example case ([AUDIT-2026-12-05.md](AUDIT-2026-12-05.md), both sections). The latest full audit, with every command used, is [AUDIT-2026-12-03.md](AUDIT-2026-12-03.md).
 
 ## How to verify these results yourself
 
-- **Automated runs:** every push to `main` (not pull requests) runs the workflow [`.github/workflows/simulator-tests.yml`](../.github/workflows/simulator-tests.yml). Results, with full logs, are public on the repository's [Actions tab](https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml).
+- **Automated runs:** every pull request and every push to `main` runs the workflow [`.github/workflows/simulator-tests.yml`](../.github/workflows/simulator-tests.yml). Results, with full logs, are public on the repository's [Actions tab](https://github.com/collingeorge/Smart-NOA-Controller/actions/workflows/simulator-tests.yml).
 - **Run locally:** `cd simulator && node --test tests/*.test.mjs` (Node 18 or later, no dependencies); `FUZZ_SCALE=10` (or `25`) `node --test tests/safety-fuzz-2026-12.test.mjs` for the extended safety stress run; `node tools/emergency-stress-report.mjs` for the stress matrix; `python3 -m unittest discover -p "test_*.py"` in the repository root for the Python controller.
 - **Website build checks:** the site is built by the [CM-2026 workflow](https://github.com/collingeorge/CM-2026/actions/workflows/full-html-site.yml), which verifies every pinned source file before publishing (see below).
 
@@ -14,17 +14,17 @@ Last updated: 5 December 2026. Latest changes: guided mode's early maintenance p
 
 | Area | What runs | Latest result |
 |---|---|---|
-| Regression (web simulator) | `node --test tests/*.test.mjs`: 464 tests in 39 suites | 464 passed, 0 failed (5 Dec 2026) |
+| Regression (web simulator) | `node --test tests/*.test.mjs`: 464 tests in 39 suites | 464 passed, 0 failed (1 Jan 2027) |
 | Browser end-to-end | `tests/ui.smoke.mjs` in three engines (CI: Chromium on Playwright 1.49.1; Firefox and WebKit, the engine behind Safari, on Playwright 1.65.1; `SMOKE_BROWSER` selects the engine): 42 tests, including WCAG 2.2 AA text-contrast checks on both airway screens and (5 Dec 2026) the side-by-side Run view, its sticky toolbar, the manual clock stop on a new HIGH alarm and the usability-review layout (guided start on the first screen, read-only Run summary strip whose links move keyboard focus, pause labels, Debrief exports first), (7 Dec 2026) keyboard-only HIGH alarm acknowledgment in guided mode, and the "Skip to alarms" link next to the Run heading (one Tab from the heading; 7 Dec 2026, [AUDIT-2026-12-07c.md](AUDIT-2026-12-07c.md)) | 42 passed in each of Chromium, Firefox and WebKit (7 Dec 2026; [AUDIT-2026-12-07b.md](AUDIT-2026-12-07b.md)). In CI this suite failed on every push on 3 Dec 2026; fixed in PR #44 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 1) |
 | Syntax of every browser module | `tests/syntax-check.test.mjs` (`node --check`) | Pass |
 | Safety stress, seeded | `tests/safety-fuzz-2026-12.test.mjs`; also `FUZZ_SCALE=10` and `25` | Pass: at twenty-five times its size, 30,000 hostile drug commands, 75,000 ventilator settings, 10,000 ventilation-mode limits, 100 automatic runs of 40 min with random emergencies, 45,000 airway actions |
-| Dependencies | `npm audit` (runtime and development) | 0 vulnerabilities |
+| Dependencies | `npm audit` (runtime and development) | 0 vulnerabilities (1 Jan 2027, after updating js-yaml, a linter dependency) |
 | Text contrast, whole site | All 395 built pages against WCAG 2.2 SC 1.4.3, Level AA | Pass, apart from one exempt decorative arrow |
 | Documentation consistency | `tools/model-card-tables.mjs --check`, `tools/safety-diagrams.mjs --check`, `tools/review-worksheet.mjs --check` | Model card, safety diagrams and the clinical review worksheet match the code |
 | Static analysis, JavaScript | ESLint 9 (`eslint.config.mjs`: security-relevant rules such as `no-eval`, `no-implied-eval`, `no-new-func`, `no-script-url`, plus the project rule against native DOM `append`) | 0 problems (17 found when first run in CI on 29 Nov; all fixed, behaviour-neutral) |
 | Python reference controller | `python3 -m unittest`: 81 tests in 6 files | 81 passed (first run in CI on 29 Nov) |
-| Static analysis, Python | ruff 0.8.4 in CI; 0.16.9 locally (rule sets E, W, F, B, UP, I, SIM, C4, S including flake8-bandit security rules) | All checks passed (UP038 recorded as an accepted style exception) |
-| Security analysis, Python | bandit 1.9.4 (CI fails if any file is skipped) | No issues identified (0 low, 0 medium, 0 high) in 1,933 lines, 0 files skipped. Until 3 Dec 2026, bandit 1.8.0 in CI skipped all 8 files under Python 3.14 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 2) |
+| Static analysis, Python | ruff 0.8.4 in CI; 0.16.9 locally (rule sets E, W, F, B, UP, I, SIM, C4, S including flake8-bandit security rules) | All checks passed (1 Jan 2027; failed on `main` from 18 Dec 2026 until this fix). UP038 recorded as an accepted style exception |
+| Security analysis, Python | bandit 1.9.4 (CI fails if any file is skipped) | No issues identified (0 low, 0 medium, 0 high) in 2,096 lines, 0 files skipped (1 Jan 2027). Until 3 Dec 2026, bandit 1.8.0 in CI skipped all 8 files under Python 3.14 ([AUDIT-2026-12-03.md](AUDIT-2026-12-03.md), Finding 2) |
 | Emergency stress matrix | `tools/emergency-stress-report.mjs`: 1,812 deterministic runs | 0 safety violations, 0 exceptions; 330 runs stopped correctly at an engine set-up refusal ([report](EMERGENCY_STRESS.md)) |
 | Website build | CM-2026 `prepare.py`, `check-site.py`, `security-validate.py` | Pass: every pinned source file SHA-256 verified (440 files), dependencies SHA-512 verified, links and anchors checked, security validation passed |
 | Live site (after each deployment) | Byte-for-byte comparison of every published file; response headers; 24 engine checks in the live browser console | 846 of 846 checkable files match (`6d14cf5c`); headers present; 24 of 24 pass |
@@ -125,6 +125,7 @@ Details are in [AUDIT_2026-11.md](AUDIT_2026-11.md).
 
 | Date | Record | Summary |
 |---|---|---|
+| 1 Jan 2027 | [AUDIT-2027-01-01.md](AUDIT-2027-01-01.md) | Repeat regression audit: all functional suites pass; alarm text that could state a false comparison, failing Python checks, sensor-fault wording and two build-record figures corrected; the workflow now runs on pull requests |
 | 7 Dec 2026 | [AUDIT-2026-12-07.md](AUDIT-2026-12-07.md) | External audit follow-up: keyboard-only HIGH alarm acknowledgment test; focus fell to the page body after the last acknowledgment, fixed; live security headers checked; screen-reader check still open |
 | 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) (third section) | TIVA example realism review: midazolam premedication, dexamethasone, lidocaine pretreatment before propofol, fentanyl increment; no timed rocuronium top-up (response-guided); 2 new tests |
 | 5 Dec 2026 | [AUDIT-2026-12-05.md](AUDIT-2026-12-05.md) (second section) | Run screen side by side (default); manual clock stop with a message on a new HIGH alarm; "no infusion · last bolus" rate text; guided mode pauses once when a transition waits past its time limit; every example case clicked through in a visible browser (4 defects found and fixed); 3 new tests |
